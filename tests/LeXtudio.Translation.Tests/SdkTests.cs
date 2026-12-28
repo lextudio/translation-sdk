@@ -121,6 +121,24 @@ public sealed class SdkTests : IDisposable
 	}
 
 	[Fact]
+	public void ATermOfTheReferencedProject_MustNotBeInTheOwnList()
+	{
+		WriteProject("main/Main.transproj", "<Languages>de</Languages>", "");
+		Write("main/Main.tbx", Terms("file"));
+		WriteProject("App.transproj", "", "<TranslationSource Include=\"src/Texts.resx\" /><ProjectReference Include=\"main/Main.transproj\" />");
+		Write("App.tbx", Terms("script"));
+		var (code, output) = Build();
+		Assert.True(code == 0, output);
+
+		Write("App.tbx", Terms("File"));
+		(code, output) = Build();
+		Assert.NotEqual(0, code);
+		Assert.Matches("App\\.tbx ?: error LXTR005: The term \"File\" \\(c-file\\) is in Main too\\.", output);
+
+		static string Terms(string word) => NoTerms.Replace("<body/>", $"<body><conceptEntry id=\"c-{word.ToLowerInvariant()}\"><langSec xml:lang=\"en\"><termSec><term>{word}</term></termSec></langSec></conceptEntry></body>");
+	}
+
+	[Fact]
 	public void APackedProject_IsReferencedAsAPackage()
 	{
 		Write("NuGet.config", "<configuration><config><add key=\"globalPackagesFolder\" value=\"packages\" /></config><packageSources><clear /><add key=\"local\" value=\"feed\" /></packageSources></configuration>");

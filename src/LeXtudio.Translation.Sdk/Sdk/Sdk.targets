@@ -71,10 +71,14 @@
       <_TranslationArgument Include="@(TranslationSource->'source=%(FullPath)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(_TranslationArguments)" Lines="@(_TranslationArgument)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <_TranslationTerms Include="$(Termbase);@(_TranslationReference)" />
+      <_TranslationTerms Remove="@(_TranslationTerms)" Condition="!Exists('%(FullPath)')" />
+    </ItemGroup>
   </Target>
 
   <Target Name="GenerateCultureFiles" DependsOnTargets="_BuildTranslationTool;_WriteTranslationArguments"
-          Inputs="@(TranslationXliff);@(TranslationSource);$(_TranslationArguments);$(TranslationBuildTool)" Outputs="$(_TranslationStamp)">
+          Inputs="@(TranslationXliff);@(_TranslationTerms);@(TranslationSource);$(_TranslationArguments);$(TranslationBuildTool)" Outputs="$(_TranslationStamp)">
     <Error Condition="!Exists('$(TranslationBuildTool)')" Text="The generator of the culture files is missing: $(TranslationBuildTool)." />
     <Exec Command="&quot;$(_TranslationDotNet)&quot; &quot;$(TranslationBuildTool)&quot; &quot;$(_TranslationArguments)&quot;" />
     <Touch Files="$(_TranslationStamp)" AlwaysCreate="true" />

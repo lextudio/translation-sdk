@@ -11,6 +11,11 @@ try {
 	string Value(string name) => lines[name].FirstOrDefault() ?? "";
 	var workspace = new TranslationWorkspace(Value("project"), lines["source"], Value("languages"), Value("termbase"), Value("sourceLanguage"), Value("xliffFolder"),
 		lines["reference"].Select(r => r.Split('|', 2)).Select(r => new TranslationReference(r[0], r.ElementAtOrDefault(1) ?? "")));
+	// A word has one place where it is decided: the project that this one refers to.
+	var duplicates = workspace.OpenTermbase().Duplicates;
+	foreach (var (concept, word, reference) in duplicates)
+		Console.Error.WriteLine($"{workspace.TermbasePath}: error LXTR005: The term \"{word}\" ({concept.Id}) is in {reference.Name} too. Remove it here; that of {reference.Name} is used.");
+	if (duplicates.Count > 0) return 1;
 	var (files, written, unknown) = CultureFiles.Write(workspace, Path.GetFullPath(Value("root")), Path.GetFullPath(Value("output")),
 		File.Exists(Value("list")) ? File.ReadAllLines(Value("list")) : []);
 	File.WriteAllLines(Value("list"), files);

@@ -65,23 +65,34 @@ public sealed class TermbaseTests
 	}
 
 	[Fact]
-	public void AReferencedTermbase_CountsWhereTheOwnOneSaysNothing()
+	public void AReferencedTermbase_CountsBeforeTheOwnOne()
 	{
 		var main = new Termbase();
 		main.SetTerms(main.Add("breakpoint"), "de", [Preferred("Haltepunkt")]);
 		main.SetTerms(main.Add("report"), "de", [Preferred("Meldung")]);
-		main.SetTerms(main.Add("solution"), "de", [Preferred("Projektmappe")]);
+		main.SetTerms(main.Add("cell"), "fr", [Preferred("cellule")]); // nothing about German
 		var last = new Termbase();
 		last.SetTerms(last.Add("breakpoint"), "de", [Preferred("Unterbrechung")]);
 		last.SetTerms(last.Add("cell"), "de", [Preferred("Zelle")]);
 		var own = new Termbase("", "en") { References = [new("Main App", main), new("Last", last)] };
 		own.SetTerms(own.Add("report"), "de", [Preferred("Bericht")]);
-		own.SetTerms(own.Add("solution"), "fr", [Preferred("solution")]); // nothing about German
+		own.SetTerms(own.Add("solution"), "de", [Preferred("Projektmappe")]);
 		Assert.Equal(new[] {
-			"breakpoint=Haltepunkt urn:lextudio:termbase:Main%20App#c-breakpoint", "solution=Projektmappe urn:lextudio:termbase:Main%20App#c-solution",
-			"report=Bericht c-report", "cell=Zelle urn:lextudio:termbase:Last#c-cell" },
+			"breakpoint=Haltepunkt urn:lextudio:termbase:Main%20App#c-breakpoint", "solution=Projektmappe c-solution",
+			"report=Meldung urn:lextudio:termbase:Main%20App#c-report", "cell=Zelle urn:lextudio:termbase:Last#c-cell" },
 			own.GlossaryFor("de").Terms.Select(t => t.Source + "=" + string.Join("|", t.Translations) + " " + t.ConceptId));
 		Assert.DoesNotContain("breakpoint", own.ToText());
+		Assert.Equal(("c-report", "report", "Main App"), Assert.Single(own.Duplicates.Select(d => (d.Concept.Id, d.Word, d.Reference.Name))));
+		Assert.Equal("Main App", own.FindInReferences(" Cell ")?.Name);
+		Assert.Null(own.FindInReferences("solution"));
+
+		// What a reference has is not imported either.
+		var other = new Termbase();
+		other.SetTerms(other.Add("Breakpoint"), "de", [Preferred("Stopp")]);
+		other.SetTerms(other.Add("folder"), "de", [Preferred("Ordner")]);
+		Assert.Equal(1, own.Import(other, _ => true, ["de"]));
+		Assert.Contains(own.Concepts, c => c.Id == "c-folder");
+		Assert.DoesNotContain(own.Concepts, c => c.Id == "c-breakpoint");
 	}
 
 	[Theory]

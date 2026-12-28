@@ -114,8 +114,18 @@ public sealed class Termbase
 		return new TermConcept((string?)entry.Attribute("id") ?? "", DefinitionOf(entry)?.Value.Trim() ?? "", terms);
 	}
 
-	/// <summary>The termbases of the projects that this one refers to, the first before the next. They are read only; a term of this one counts before theirs.</summary>
+	/// <summary>The termbases of the projects that this one refers to, the first before the next. They are read only, and a word that one of them has must not be in this one: see <see cref="Duplicates"/>.</summary>
 	public IReadOnlyList<ReferencedTermbase> References { get; init; } = Array.Empty<ReferencedTermbase>();
+
+	/// <summary>The words of the source language that a concept of this termbase has although one of the <see cref="References"/> has them. They are to be removed; until then, that of the reference counts.</summary>
+	public IReadOnlyList<(TermConcept Concept, string Word, ReferencedTermbase Reference)> Duplicates
+		=> Concepts.SelectMany(c => WordsOf(c).Select(w => (Concept: c, Word: w, Reference: FindInReferences(w)))).Where(d => d.Reference != null).Select(d => (d.Concept, d.Word, d.Reference!)).ToList();
+
+	/// <summary>The first of the <see cref="References"/> that has a word of the source language, or null.</summary>
+	public ReferencedTermbase? FindInReferences(string word)
+		=> References.FirstOrDefault(r => r.Terms.Concepts.Any(c => WordsOf(c).Contains(word.Trim(), StringComparer.OrdinalIgnoreCase)));
+
+	IEnumerable<string> WordsOf(TermConcept concept) => concept.In(sourceLanguage).Where(t => t.Status != TermStatus.Deprecated).Select(t => t.Text);
 
 	XElement EntryOf(string id) => Entries(document).First(e => (string?)e.Attribute("id") == id);
 
@@ -198,7 +208,8 @@ public sealed class Termbase
 
 	/// <summary>
 	/// Takes over the concepts of another TBX file that have a wanted word of the source language, in the languages asked for.
-	/// A concept that is here already, by a source word, gets only the languages it has no words for. Gives how many concepts changed.
+	/// A concept that is here already, by a source word, gets only the languages it has no words for, and one that the
+	/// <see cref="References"/> have is left out. Gives how many concepts changed.
 	/// </summary>
 	public int Import(Termbase other, Func<string, bool> isWanted, IReadOnlyCollection<string> languages)
 	{
@@ -211,7 +222,7 @@ public sealed class Termbase
 				.GroupBy(t => t.Language!, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Terms, StringComparer.OrdinalIgnoreCase);
 			if (!byLanguage.TryGetValue(sourceLanguage, out var source) || byLanguage.Count < 2) continue;
 			var wanted = source.FirstOrDefault(t => t.Status != TermStatus.Deprecated && isWanted(t.Text));
-			if (wanted == null) continue;
+			if (wanted == null || source.Any(t => t.Status != TermStatus.Deprecated && FindInReferences(t.Text) != null)) continue;
 			var id = source.Select(t => known.GetValueOrDefault(t.Text)).FirstOrDefault(i => i != null);
 			if (id == null) {
 				id = Add(wanted.Text);
@@ -265,11 +276,12 @@ public sealed class Termbase
 
 	/// <summary>
 	/// The terms to check the translations to a language against: one for each word of the source language, those of the
-	/// <see cref="References"/> too. A word that says nothing about the language leaves it to the next termbase.
+	/// <see cref="References"/> too. A word that one of those has counts as it is there, whatever this termbase says; one that says
+	/// nothing about the language leaves it to the next reference.
 	/// </summary>
 	public TranslationGlossary GlossaryFor(string language)
 	{
-		var terms = TermsFor(language);
+		var terms = new List<GlossaryTerm>();
 		foreach (var reference in References) {
 			var known = terms.Where(Says).Select(t => t.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			var added = reference.Terms.TermsFor(language).Where(t => !known.Contains(t.Source)).Select(t => t with { ConceptId = reference.IdOf(t.ConceptId) }).ToList();
@@ -277,7 +289,8 @@ public sealed class Termbase
 			var silent = terms.Where(t => !Says(t) && !better.Contains(t.Source)).Select(t => t.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			terms = terms.Where(t => !better.Contains(t.Source)).Concat(added.Where(t => !silent.Contains(t.Source))).ToList();
 		}
-		return new TranslationGlossary(terms);
+		var taken = terms.Select(t => t.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
+		return new TranslationGlossary(terms.Concat(TermsFor(language).Where(t => !taken.Contains(t.Source))));
 
 		static bool Says(GlossaryTerm term) => term.Translations.Count + term.Avoided.Count > 0;
 	}

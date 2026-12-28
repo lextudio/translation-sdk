@@ -223,8 +223,12 @@ public sealed class TranslationWorkspace
 	static string ReadIfExists(string file) => File.Exists(file) ? File.ReadAllText(file) : "";
 
 	/// <summary>The termbase as it is on disk; an empty one when there is none yet.</summary>
-	/// <exception cref="FormatException">It is no TBX file.</exception>
-	public Termbase OpenTermbase() => new(ReadIfExists(TermbasePath), SourceLanguage) { References = OpenReferences() };
+	/// <exception cref="BrokenFileException">It is no TBX file, or one that the project refers to is none.</exception>
+	public Termbase OpenTermbase()
+	{
+		try { return new(ReadIfExists(TermbasePath), SourceLanguage) { References = OpenReferences() }; }
+		catch (FormatException ex) when (ex is not BrokenFileException) { throw new BrokenFileException(TermbasePath, ex); }
+	}
 
 	/// <summary>Reads all files of a language. A file that cannot be read is left out and named in <paramref name="errors"/>.</summary>
 	public TranslatorModel Open(string language, Termbase? termbase, ICollection<ReadError> errors)

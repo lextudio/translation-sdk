@@ -58,7 +58,8 @@ project can refer to another one, as a project or as a NuGet package:
 </ItemGroup>
 ```
 
-- The terms of the other project are used too. A term in the own list counts before one of the same word in the other.
+- The terms of the other project are used too. The own list has only words that the other one does not have: a word in both stops
+  the build with error `LXTR005`. In an editor, that of the other project counts.
 - Without `Languages`, the project has the languages of the other one.
 - The texts of the other project stay there: they are neither built nor counted here.
 
@@ -92,6 +93,7 @@ build with error `LXTR001`, which names the file and the line. A `<file original
 project does not have gives the warning `LXTR002`; the path starts at the folder of the XLIFF file.
 
 Error `LXTR003` says that the packages of the project are not restored, and `LXTR004` that a project to pack has no list of terms.
+`LXTR005` names a term that a project referred to has too; remove it from the own list.
 
 The generator runs with the `dotnet` of the build and needs .NET 10 or later.
 
