@@ -128,7 +128,10 @@ public class XliffFileTests : IDisposable
 		Sync(origin: new TranslationOrigin("Anna"));
 		var model = Open();
 		model.UserName = "Bernd";
+		var changed = new List<string?>();
+		model.Find("Open")!.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 		model.Find("Open")!.MarkReviewed();
+		Assert.Contains(nameof(TranslatorRow.Level), changed); // a view may show it
 		Save(model);
 		Assert.Equal((ReviewLevel.Done, "Bernd", "Anna"), Known("Open"));
 

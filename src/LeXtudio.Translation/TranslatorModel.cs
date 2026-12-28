@@ -165,7 +165,7 @@ public sealed class TranslatorRow : INotifyPropertyChanged
 		NotifyReview();
 	}
 
-	void NotifyReview() => Notify(nameof(State), nameof(StateText), nameof(IsFuzzy), nameof(ProblemText), nameof(CanAccept), nameof(IsAccepted), nameof(OriginText), nameof(ReviewText), nameof(CanMarkReviewed));
+	void NotifyReview() => Notify(nameof(State), nameof(StateText), nameof(Level), nameof(IsFuzzy), nameof(ProblemText), nameof(CanAccept), nameof(IsAccepted), nameof(OriginText), nameof(ReviewText), nameof(CanMarkReviewed));
 
 	/// <summary>The translation. A plural entry shows its forms separated by " | " and cannot be set here. Entering text
 	/// in a fuzzy entry confirms it (the fuzzy flag goes), as other PO editors do.</summary>
