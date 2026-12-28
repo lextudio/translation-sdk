@@ -16,6 +16,10 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
     <Authors>LeXtudio Inc.</Authors>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageProjectUrl>https://github.com/lextudio/translation-sdk</PackageProjectUrl>
@@ -29,7 +33,7 @@
   </ItemGroup>
   <Target Name="PackGenerator">
     <ItemGroup>
-      <TfmSpecificPackageFile Include="$(OutputPath)LeXtudio.Translation*.dll;$(OutputPath)LeXtudio.Translation.Build.runtimeconfig.json;$(OutputPath)LeXtudio.Translation.Build.deps.json" PackagePath="tools/" />
+      <TfmSpecificPackageFile Include="$(OutputPath)LeXtudio.Translation*.dll;$(OutputPath)LeXtudio.Translation*.pdb;$(OutputPath)LeXtudio.Translation.Build.runtimeconfig.json;$(OutputPath)LeXtudio.Translation.Build.deps.json" PackagePath="tools/" />
     </ItemGroup>
   </Target>
 </Project>

@@ -38,8 +38,8 @@ jobs:
         run: dotnet test --project tests/LeXtudio.Translation.Tests -c Release
       - name: Pack
         run: |
-          dotnet pack src/LeXtudio.Translation -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION"
-          dotnet pack src/LeXtudio.Translation.Sdk -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION"
+          dotnet pack src/LeXtudio.Translation -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION" -p:ContinuousIntegrationBuild=true
+          dotnet pack src/LeXtudio.Translation.Sdk -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION" -p:ContinuousIntegrationBuild=true
       - name: Check the packages
         shell: bash
         run: |
@@ -52,10 +52,18 @@ jobs:
           names=$(unzip -Z1 "artifacts/packages/LeXtudio.Translation.$PACKAGE_VERSION.nupkg")
           grep -qxF lib/net10.0/LeXtudio.Translation.dll <<< "$names"
           echo "### LeXtudio.Translation and LeXtudio.Translation.Sdk $PACKAGE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+      # nuget.org refuses a symbol package that does not belong to its package, and a version cannot be repaired.
+      - name: Check the symbols
+        shell: pwsh
+        run: ./.github/check-symbols.ps1 artifacts/packages ${{ github.sha }}
+      # GitHub Packages keeps no .snupkg: dist.publish2nugetdotorg.ps1 takes both kinds from this artifact.
       - uses: actions/upload-artifact@v7
         with:
           name: package
-          path: artifacts/packages/*.nupkg
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
+          retention-days: 90
           if-no-files-found: error
 
   publish:
@@ -78,4 +86,4 @@ jobs:
       - name: Push the packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: dotnet nuget push "packages/*.nupkg" --source https://nuget.pkg.github.com/lextudio/index.json --api-key "$GITHUB_TOKEN" --skip-duplicate
+        run: dotnet nuget push "packages/*.nupkg" --no-symbols --source https://nuget.pkg.github.com/lextudio/index.json --api-key "$GITHUB_TOKEN" --skip-duplicate
