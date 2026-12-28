@@ -1,0 +1,10 @@
+<Project>
+  <!-- LeXtudio.Translation.Sdk: a project whose XLIFF files have the translations of a program. Its build writes the files the
+       program reads (Texts.de.resx, de/string-resources.json) from them. See README.md. -->
+  <PropertyGroup>
+    <UsingLeXtudioTranslationSdk>true</UsingLeXtudioTranslationSdk>
+    <SourceLanguage Condition="'$(SourceLanguage)' == ''">en</SourceLanguage>
+    <Termbase Condition="'$(Termbase)' == ''">$(MSBuildProjectName).tbx</Termbase>
+    <XliffFolder Condition="'$(XliffFolder)' == ''">xliff</XliffFolder>
+  </PropertyGroup>
+</Project>

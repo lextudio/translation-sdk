@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The generator that Sdk/Sdk.targets runs, and the package of the SDK: Sdk/ and the generator in tools/. The dotnet of the build
+       that uses the SDK runs it, so it targets the oldest supported .NET and rolls forward. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <AssemblyName>LeXtudio.Translation.Build</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <UseAppHost>false</UseAppHost>
+    <PackageId>LeXtudio.Translation.Sdk</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <PackageType>MSBuildSdk</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
+    <Authors>LeXtudio Inc.</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/lextudio/translation-sdk</PackageProjectUrl>
+    <Description>MSBuild SDK for translation projects (.transproj): XLIFF 2.1 files with terms, origin and review state are the source of all translations, and the build writes the .resx and string-resources.json files that programs read.</Description>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackGenerator</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LeXtudio.Translation/LeXtudio.Translation.csproj" />
+    <None Include="Sdk/**" Pack="true" PackagePath="Sdk/" />
+    <None Include="../../README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+  <Target Name="PackGenerator">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(OutputPath)LeXtudio.Translation*.dll;$(OutputPath)LeXtudio.Translation.Build.runtimeconfig.json;$(OutputPath)LeXtudio.Translation.Build.deps.json" PackagePath="tools/" />
+    </ItemGroup>
+  </Target>
+</Project>

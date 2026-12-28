@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>preview</LangVersion>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <ProjectReference Include="../../src/LeXtudio.Translation/LeXtudio.Translation.csproj" />
+    <!-- SdkTests build projects that import the SDK from the sources. -->
+    <ProjectReference Include="../../src/LeXtudio.Translation.Sdk/LeXtudio.Translation.Sdk.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

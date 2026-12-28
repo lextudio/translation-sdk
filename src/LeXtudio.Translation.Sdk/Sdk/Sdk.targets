@@ -1,0 +1,76 @@
+<Project>
+  <PropertyGroup>
+    <!-- The folder that has all sources. Below TranslationOutputPath the culture files lie as the sources do below it. -->
+    <TranslationRoot Condition="'$(TranslationRoot)' == ''">$(MSBuildProjectDirectory)</TranslationRoot>
+    <TranslationRoot>$([System.IO.Path]::GetFullPath('$(TranslationRoot)', '$(MSBuildProjectDirectory)'))</TranslationRoot>
+    <TranslationIntermediatePath>$(MSBuildProjectDirectory)/obj/</TranslationIntermediatePath>
+    <TranslationOutputPath Condition="'$(TranslationOutputPath)' == ''">$(TranslationIntermediatePath)culture/</TranslationOutputPath>
+    <TranslationOutputPath>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(TranslationOutputPath)', '$(MSBuildProjectDirectory)'))))</TranslationOutputPath>
+    <TranslationBuildTool Condition="'$(TranslationBuildTool)' == ''">$(MSBuildThisFileDirectory)../tools/LeXtudio.Translation.Build.dll</TranslationBuildTool>
+    <_TranslationArguments>$(TranslationIntermediatePath)$(MSBuildProjectName).arguments.txt</_TranslationArguments>
+    <!-- The culture files of the last build. Only these are deleted, never the output folder: it may have files of its own. -->
+    <_TranslationList>$(TranslationIntermediatePath)$(MSBuildProjectName).files.txt</_TranslationList>
+    <_TranslationStamp>$(TranslationIntermediatePath)$(MSBuildProjectName).stamp</_TranslationStamp>
+    <_TranslationDotNet>$(DOTNET_HOST_PATH)</_TranslationDotNet>
+    <_TranslationDotNet Condition="'$(_TranslationDotNet)' == ''">dotnet</_TranslationDotNet>
+  </PropertyGroup>
+  <ItemGroup>
+    <TranslationXliff Include="$(XliffFolder)/*.xlf" />
+  </ItemGroup>
+
+  <!-- For a project that builds the generator itself, such as a repository that has this one as a submodule. -->
+  <Target Name="_BuildTranslationTool" Condition="'$(TranslationBuildToolProject)' != ''">
+    <PropertyGroup>
+      <!-- Every project that needs the culture files has to ask for the same build of it, or two builds write into one folder. -->
+      <_TranslationToolRemoved>OutputPath;OutDir;BaseOutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;TargetFramework;RuntimeIdentifier;SelfContained;PublishDir;NoBuild;Platform;Version;PackageVersion</_TranslationToolRemoved>
+      <_TranslationToolProperties>Configuration=$([MSBuild]::ValueOrDefault('$(Configuration)', 'Debug'))</_TranslationToolProperties>
+      <_TranslationToolAssets>$([System.IO.Path]::GetDirectoryName('$(TranslationBuildToolProject)'))/obj/project.assets.json</_TranslationToolAssets>
+    </PropertyGroup>
+    <!-- A build that began with a restore of the projects around it has restored it already. -->
+    <MSBuild Projects="$(TranslationBuildToolProject)" Targets="Restore" Properties="$(_TranslationToolProperties);MSBuildRestoreSessionId=translation" RemoveProperties="$(_TranslationToolRemoved)"
+             Condition="!Exists('$(_TranslationToolAssets)')" />
+    <MSBuild Projects="$(TranslationBuildToolProject)" Targets="Build" Properties="$(_TranslationToolProperties)" RemoveProperties="$(_TranslationToolRemoved)">
+      <Output TaskParameter="TargetOutputs" PropertyName="TranslationBuildTool" />
+    </MSBuild>
+  </Target>
+
+  <!-- Written only when something is different, so that a changed list of files or languages counts as a changed input. -->
+  <Target Name="_WriteTranslationArguments">
+    <ItemGroup>
+      <_TranslationArgument Include="project=$(MSBuildProjectFullPath)" />
+      <_TranslationArgument Include="root=$(TranslationRoot)" />
+      <_TranslationArgument Include="output=$(TranslationOutputPath)" />
+      <_TranslationArgument Include="list=$(_TranslationList)" />
+      <_TranslationArgument Include="sourceLanguage=$(SourceLanguage)" />
+      <_TranslationArgument Include="languages=$(Languages.Replace(';', '%3B'))" />
+      <_TranslationArgument Include="termbase=$(Termbase)" />
+      <_TranslationArgument Include="xliffFolder=$(XliffFolder)" />
+      <_TranslationArgument Include="@(TranslationSource->'source=%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_TranslationArguments)" Lines="@(_TranslationArgument)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target Name="GenerateCultureFiles" DependsOnTargets="_BuildTranslationTool;_WriteTranslationArguments"
+          Inputs="@(TranslationXliff);@(TranslationSource);$(_TranslationArguments);$(TranslationBuildTool)" Outputs="$(_TranslationStamp)">
+    <Error Condition="!Exists('$(TranslationBuildTool)')" Text="The generator of the culture files is missing: $(TranslationBuildTool)." />
+    <Exec Command="&quot;$(_TranslationDotNet)&quot; &quot;$(TranslationBuildTool)&quot; &quot;$(_TranslationArguments)&quot;" />
+    <Touch Files="$(_TranslationStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <!-- Returns the culture files. -->
+  <Target Name="Build" DependsOnTargets="GenerateCultureFiles" Returns="@(TranslationCultureFile)">
+    <ReadLinesFromFile File="$(_TranslationList)">
+      <Output TaskParameter="Lines" ItemName="TranslationCultureFile" />
+    </ReadLinesFromFile>
+  </Target>
+  <Target Name="Clean">
+    <ReadLinesFromFile File="$(_TranslationList)">
+      <Output TaskParameter="Lines" ItemName="_TranslationFileToDelete" />
+    </ReadLinesFromFile>
+    <Delete Files="@(_TranslationFileToDelete);$(_TranslationList);$(_TranslationStamp);$(_TranslationArguments)" />
+  </Target>
+  <Target Name="Rebuild" DependsOnTargets="Clean;Build" />
+  <!-- It has no packages. -->
+  <Target Name="Restore" />
+  <Target Name="_IsProjectRestoreSupported" />
+</Project>

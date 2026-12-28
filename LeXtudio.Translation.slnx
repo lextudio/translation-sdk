@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/LeXtudio.Translation/LeXtudio.Translation.csproj" />
+  <Project Path="src/LeXtudio.Translation.Sdk/LeXtudio.Translation.Sdk.csproj" />
+  <Project Path="tests/LeXtudio.Translation.Tests/LeXtudio.Translation.Tests.csproj" />
+</Solution>

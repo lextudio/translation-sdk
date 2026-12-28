@@ -1,0 +1,77 @@
+name: CI
+
+# Tests the SDK on every push. Started by hand with "publish", it also puts the package on lextudio's GitHub Packages.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the package to GitHub Packages
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test-and-pack:
+    name: Test and pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      PACKAGE_VERSION: 0.1.0-preview.${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Test
+        run: dotnet test --project tests/LeXtudio.Translation.Tests -c Release
+      - name: Pack
+        run: dotnet pack src/LeXtudio.Translation.Sdk -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION"
+      - name: Check the package
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="artifacts/packages/LeXtudio.Translation.Sdk.$PACKAGE_VERSION.nupkg"
+          names=$(unzip -Z1 "$package")
+          for name in Sdk/Sdk.props Sdk/Sdk.targets tools/LeXtudio.Translation.Build.dll tools/LeXtudio.Translation.Build.runtimeconfig.json tools/LeXtudio.Translation.dll; do
+            grep -qxF "$name" <<< "$names"
+          done
+          echo "### LeXtudio.Translation.Sdk $PACKAGE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Publish to GitHub Packages
+    needs: test-and-pack
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: packages
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Push the package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: dotnet nuget push "packages/*.nupkg" --source https://nuget.pkg.github.com/lextudio/index.json --api-key "$GITHUB_TOKEN" --skip-duplicate
