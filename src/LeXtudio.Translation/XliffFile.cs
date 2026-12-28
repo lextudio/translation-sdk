@@ -436,7 +436,7 @@ public sealed class XliffFile
 				if (isSource) known.Enqueue(id = "m" + ++count);
 				else if (!known.TryDequeue(out id!)) id = "m" + ++count;
 				nodes.Add(new XElement(Xlf + "mrk", new XAttribute("id", id),
-					mark.ConceptId.Length > 0 ? [new XAttribute("type", "term"), new XAttribute("ref", TermbaseReference + "#" + mark.ConceptId)] : new[] { new XAttribute("translate", "no") },
+					mark.ConceptId.Length > 0 ? [new XAttribute("type", "term"), new XAttribute("ref", ReferencedTermbase.IsReferenced(mark.ConceptId) ? mark.ConceptId : TermbaseReference + "#" + mark.ConceptId)] : new[] { new XAttribute("translate", "no") },
 					Content(word)));
 			}
 			nodes.AddRange(Content(text.Substring(end)));

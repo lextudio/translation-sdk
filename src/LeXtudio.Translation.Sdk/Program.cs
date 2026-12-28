@@ -5,11 +5,12 @@ using System.Linq;
 using LeXtudio.Translation;
 
 // LeXtudio.Translation.Build <arguments file>: run by Sdk.targets. The file has a "name=value" line for each property of the
-// project, and a "source=path" line for each neutral file; "list" is where the paths of the culture files are kept. A command line would be too long for them.
+// project, a "source=path" line for each neutral file, and a "reference=termbase|languages" line for each project it refers to; "list" is where the paths of the culture files are kept. A command line would be too long for them.
 try {
 	var lines = File.ReadAllLines(args.Single()).Select(l => l.Split('=', 2)).Where(p => p.Length == 2).ToLookup(p => p[0], p => p[1]);
 	string Value(string name) => lines[name].FirstOrDefault() ?? "";
-	var workspace = new TranslationWorkspace(Value("project"), lines["source"], Value("languages"), Value("termbase"), Value("sourceLanguage"), Value("xliffFolder"));
+	var workspace = new TranslationWorkspace(Value("project"), lines["source"], Value("languages"), Value("termbase"), Value("sourceLanguage"), Value("xliffFolder"),
+		lines["reference"].Select(r => r.Split('|', 2)).Select(r => new TranslationReference(r[0], r.ElementAtOrDefault(1) ?? "")));
 	var (files, written, unknown) = CultureFiles.Write(workspace, Path.GetFullPath(Value("root")), Path.GetFullPath(Value("output")),
 		File.Exists(Value("list")) ? File.ReadAllLines(Value("list")) : []);
 	File.WriteAllLines(Value("list"), files);

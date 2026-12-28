@@ -10,6 +10,7 @@ public sealed class SdkTests : IDisposable
 {
 	readonly string folder = Directory.CreateTempSubdirectory("translation-sdk").FullName;
 	readonly string project;
+	readonly Action<string, string, string> WriteProject;
 
 	public SdkTests()
 	{
@@ -18,17 +19,18 @@ public sealed class SdkTests : IDisposable
 		var sdk = Path.Combine(root, "src", "LeXtudio.Translation.Sdk");
 		var configuration = AppContext.BaseDirectory.Contains(Path.Combine("bin", "Release")) ? "Release" : "Debug";
 		project = Path.Combine(folder, "App.transproj");
-		File.WriteAllText(project, $"""
+		WriteProject = (path, properties, items) => Write(path, $"""
 			<Project>
 			  <Import Project="{sdk}/Sdk/Sdk.props" />
 			  <PropertyGroup>
-			    <Languages>de;fr</Languages>
+			    {properties}
 			    <TranslationBuildTool>{sdk}/bin/{configuration}/net10.0/LeXtudio.Translation.Build.dll</TranslationBuildTool>
 			  </PropertyGroup>
-			  <ItemGroup><TranslationSource Include="src/**/Texts.resx;src/**/string-resources.json" /></ItemGroup>
+			  <ItemGroup>{items}</ItemGroup>
 			  <Import Project="{sdk}/Sdk/Sdk.targets" />
 			</Project>
 			""");
+		WriteProject("App.transproj", "<Languages>de;fr</Languages>", "<TranslationSource Include=\"src/**/Texts.resx;src/**/string-resources.json\" />");
 		Write("src/Texts.resx", "<root><data name=\"Open\"><value>Open</value></data><data name=\"Close\"><value>Close &amp; exit</value></data></root>");
 		Write("src/ext/string-resources.json", "{ \"Title\": \"Title\" }");
 		Write("xliff/de.xlf", Xliff("Öffnen"));
@@ -56,11 +58,12 @@ public sealed class SdkTests : IDisposable
 		File.WriteAllText(path, text);
 	}
 
-	(int ExitCode, string Output) Build(string? target = null)
+	(int ExitCode, string Output) Build(string? target = null) => Run(["msbuild", project, "-nologo", "-v:n", "-nodeReuse:false", .. target == null ? Array.Empty<string>() : ["-t:" + target]]); // without one as a user builds: the default target has to be Build
+
+	(int ExitCode, string Output) Run(params string[] arguments)
 	{
 		var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { RedirectStandardOutput = true, WorkingDirectory = folder };
-		foreach (var argument in new[] { "msbuild", project, "-nologo", "-v:n", "-nodeReuse:false" }) start.ArgumentList.Add(argument);
-		if (target != null) start.ArgumentList.Add("-t:" + target); // without one as a user builds: the default target has to be Build
+		foreach (var argument in arguments) start.ArgumentList.Add(argument);
 		using var process = Process.Start(start)!;
 		var output = process.StandardOutput.ReadToEnd();
 		process.WaitForExit();
@@ -100,6 +103,45 @@ public sealed class SdkTests : IDisposable
 		Assert.Equal([Culture("src/Mine.resx")], Directory.GetFiles(Culture(""), "*", SearchOption.AllDirectories)); // not the build's
 		Assert.True(File.Exists(Path.Combine(folder, "xliff/de.xlf")));
 	}
+
+	const string NoTerms = "<tbx type=\"TBX-Basic\" style=\"dca\" xml:lang=\"en\" xmlns=\"urn:iso:std:iso:30042:ed-2\"><text><body/></text></tbx>";
+
+	[Fact]
+	public void AProjectReference_BringsTheTermsAndLanguages()
+	{
+		WriteProject("base/Base.transproj", "<Languages>it</Languages>", "");
+		Write("base/Base.tbx", NoTerms);
+		WriteProject("main/Main.transproj", "<Languages>de;fr</Languages>", "<ProjectReference Include=\"../base/Base.transproj\" />");
+		Write("main/Main.tbx", NoTerms);
+		WriteProject("App.transproj", "", "<TranslationSource Include=\"src/Texts.resx\" /><ProjectReference Include=\"main/Main.transproj\" />");
+		var (code, output) = Build();
+		Assert.True(code == 0, output);
+		Assert.Equal(["Main.tbx|de;fr", "Base.tbx|it"], References());
+		Assert.True(File.Exists(Culture("src/Texts.de.resx")));
+	}
+
+	[Fact]
+	public void APackedProject_IsReferencedAsAPackage()
+	{
+		Write("NuGet.config", "<configuration><config><add key=\"globalPackagesFolder\" value=\"packages\" /></config><packageSources><clear /><add key=\"local\" value=\"feed\" /></packageSources></configuration>");
+		WriteProject("main/Main.transproj", "<Languages>de;fr</Languages><PackageId>Main.Texts</PackageId><Version>1.2.3</Version>", "");
+		Write("main/Main.tbx", NoTerms);
+		Write("main/xliff/de.xlf", Xliff("Öffnen"));
+		var (code, output) = Run("pack", "main/Main.transproj", "-o", "feed");
+		Assert.True(code == 0, output);
+
+		WriteProject("App.transproj", "", "<TranslationSource Include=\"src/Texts.resx\" /><PackageReference Include=\"Main.Texts\" Version=\"1.2.3\" />");
+		(code, output) = Build();
+		Assert.NotEqual(0, code);
+		Assert.Contains("error LXTR003", output);
+		(code, output) = Run("build", project, "-nodeReuse:false");
+		Assert.True(code == 0, output);
+		Assert.Equal(["Main.tbx|de;fr"], References());
+		Assert.True(File.Exists(Path.Combine(folder, "packages/main.texts/1.2.3/translations/xliff/de.xlf")));
+		Assert.Contains("Öffnen", File.ReadAllText(Culture("src/Texts.de.resx")));
+	}
+
+	string[] References() => File.ReadLines(Path.Combine(folder, "obj", "App.arguments.txt")).Where(l => l.StartsWith("reference=")).Select(l => l.Substring(l.LastIndexOfAny(['/', '\\']) + 1)).ToArray();
 
 	[Fact]
 	public void ABrokenFile_FailsTheBuildAndIsNamed()

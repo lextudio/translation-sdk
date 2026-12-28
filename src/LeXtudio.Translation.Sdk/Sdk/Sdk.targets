@@ -34,8 +34,30 @@
     </MSBuild>
   </Target>
 
+  <!-- The projects whose terms this one uses: those it names as ProjectReference, then those that packages bring (their
+       .props files have TranslationReference items). -->
+  <Target Name="ResolveTranslationReferences">
+    <Error Condition="'@(PackageReference)' != '' and !Exists('$(ProjectAssetsFile)')" Code="LXTR003" File="$(MSBuildProjectFullPath)"
+           Text="The packages of this project are not restored. Run a restore first." />
+    <MSBuild Projects="@(ProjectReference)" Targets="GetTranslationReferences" Condition="'@(ProjectReference)' != ''"
+             RemoveProperties="OutputPath;OutDir;BaseOutputPath;IntermediateOutputPath;BaseIntermediateOutputPath;TargetFramework;RuntimeIdentifier;Languages;Termbase;XliffFolder;SourceLanguage;TranslationRoot;TranslationOutputPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_TranslationReference" />
+    </MSBuild>
+    <ItemGroup>
+      <_TranslationReference Include="@(TranslationReference->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
+  <!-- What a project that refers to this one uses of it. -->
+  <Target Name="GetTranslationReferences" DependsOnTargets="ResolveTranslationReferences" Returns="@(_TranslationReferenceOfThis)">
+    <ItemGroup>
+      <_TranslationReferenceOfThis Include="$([System.IO.Path]::GetFullPath('$(Termbase)', '$(MSBuildProjectDirectory)'))" Languages="$(Languages)" Condition="Exists('$(Termbase)')" />
+      <_TranslationReferenceOfThis Include="@(_TranslationReference)" />
+    </ItemGroup>
+  </Target>
+
   <!-- Written only when something is different, so that a changed list of files or languages counts as a changed input. -->
-  <Target Name="_WriteTranslationArguments">
+  <Target Name="_WriteTranslationArguments" DependsOnTargets="ResolveTranslationReferences">
     <ItemGroup>
       <_TranslationArgument Include="project=$(MSBuildProjectFullPath)" />
       <_TranslationArgument Include="root=$(TranslationRoot)" />
@@ -45,6 +67,7 @@
       <_TranslationArgument Include="languages=$(Languages.Replace(';', '%3B'))" />
       <_TranslationArgument Include="termbase=$(Termbase)" />
       <_TranslationArgument Include="xliffFolder=$(XliffFolder)" />
+      <_TranslationArgument Include="@(_TranslationReference->'reference=%(FullPath)|%(Languages)')" />
       <_TranslationArgument Include="@(TranslationSource->'source=%(FullPath)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(_TranslationArguments)" Lines="@(_TranslationArgument)" Overwrite="true" WriteOnlyWhenDifferent="true" />
@@ -70,7 +93,41 @@
     <Delete Files="@(_TranslationFileToDelete);$(_TranslationList);$(_TranslationStamp);$(_TranslationArguments)" />
   </Target>
   <Target Name="Rebuild" DependsOnTargets="Clean;Build" />
-  <!-- It has no packages. -->
-  <Target Name="Restore" />
-  <Target Name="_IsProjectRestoreSupported" />
+
+  <Import Project="$(MSBuildToolsPath)/NuGet.targets" />
+
+  <!-- The package of a project with a PackageId: its terms and XLIFF files, and a .props file that names them to the project that
+       has a reference to the package. -->
+  <PropertyGroup>
+    <IsPackable Condition="'$(IsPackable)' == '' and '$(PackageId)' == ''">false</IsPackable>
+    <Version Condition="'$(Version)' == ''">1.0.0</Version>
+    <Authors Condition="'$(Authors)' == ''">$(MSBuildProjectName)</Authors>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <BeforePack>_AddTranslationPackageFiles;$(BeforePack)</BeforePack>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <_TranslationPackageProps>$(TranslationIntermediatePath)$(PackageId).props</_TranslationPackageProps>
+  </PropertyGroup>
+  <Import Project="$(MSBuildToolsPath)/NuGet.Build.Tasks.Pack.targets" />
+  <Target Name="_AddTranslationPackageFiles" Condition="'$(IsPackable)' != 'false'">
+    <Error Condition="!Exists('$(Termbase)')" Code="LXTR004" File="$(MSBuildProjectFullPath)" Text="The package needs the list of terms, which is missing: $(Termbase)." />
+    <PropertyGroup>
+      <_TranslationPackageText><![CDATA[<Project>
+  <ItemGroup>
+    <TranslationReference Include="%24(MSBuildThisFileDirectory)../translations/$([System.IO.Path]::GetFileName('$(Termbase)'))" Languages="$(Languages.Replace(';', '%3B'))" />
+  </ItemGroup>
+</Project>]]></_TranslationPackageText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_TranslationPackageProps)" Lines="$(_TranslationPackageText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <None Include="$(Termbase)" Pack="true" PackagePath="translations/" />
+      <None Include="@(TranslationXliff)" Pack="true" PackagePath="translations/xliff/" />
+      <None Include="$(_TranslationPackageProps)" Pack="true" PackagePath="buildTransitive/" />
+    </ItemGroup>
+  </Target>
+  <!-- What NuGet asks a project that compiles something. -->
+  <Target Name="ResolveReferences" />
+  <Target Name="BuiltProjectOutputGroup" />
+  <Target Name="DocumentationProjectOutputGroup" />
+  <Target Name="SatelliteDllsProjectOutputGroup" />
+  <Target Name="DebugSymbolsProjectOutputGroup" />
 </Project>

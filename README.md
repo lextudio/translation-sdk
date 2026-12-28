@@ -38,12 +38,38 @@ of its own whose source or translations are gone. Files that it did not write st
 
 | Property | Default | Meaning |
 |---|---|---|
-| `Languages` | none | The languages, with `;` between them |
+| `Languages` | those of the projects it refers to | The languages, with `;` between them |
 | `SourceLanguage` | `en` | The language of the neutral files |
 | `XliffFolder` | `xliff` | The folder with `<language>.xlf` |
 | `Termbase` | `<project name>.tbx` | The list of terms, a TBX file; it may be missing |
 | `TranslationRoot` | the project's folder | A folder that has all sources below it |
 | `TranslationOutputPath` | `obj/culture/` | Where the culture files are written |
+
+## Referring to another translation project
+
+The extensions of a program have translation projects of their own, and should use the words of the program. So a translation
+project can refer to another one, as a project or as a NuGet package:
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="../../App/translations/App.transproj" />
+  <!-- or -->
+  <PackageReference Include="App.Translations" Version="1.0.0" />
+</ItemGroup>
+```
+
+- The terms of the other project are used too. A term in the own list counts before one of the same word in the other.
+- Without `Languages`, the project has the languages of the other one.
+- The texts of the other project stay there: they are neither built nor counted here.
+
+In an XLIFF file a term of the other project is named `urn:lextudio:termbase:App#<id>`, after the name of its TBX file and not its
+path, so the file is the same on every computer.
+
+A translation project with a `PackageId` can be packed with `dotnet pack`. The package has its TBX file and its XLIFF files. Set
+`Version`, `Authors`, `Description` and the other properties of a package as in a C# project. A `Directory.Build.props` or a
+`Directory.Packages.props` is not read, so a `PackageReference` has its version with it.
+
+## Using the culture files
 
 The `Build` target returns the culture files, so a program can take them before its resources are compiled:
 
@@ -64,6 +90,8 @@ program would compile both, and its build stops with `MSB3577`, two output files
 A text without a translation is left out of the culture file, so the program shows the neutral text. A broken file stops the
 build with error `LXTR001`, which names the file and the line. A `<file original="...">` in an XLIFF file whose source the
 project does not have gives the warning `LXTR002`; the path starts at the folder of the XLIFF file.
+
+Error `LXTR003` says that the packages of the project are not restored, and `LXTR004` that a project to pack has no list of terms.
 
 The generator runs with the `dotnet` of the build and needs .NET 10 or later.
 

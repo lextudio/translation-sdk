@@ -57,6 +57,29 @@ public sealed class TranslationWorkspaceTests : IDisposable
 	}
 
 	[Fact]
+	public void AReference_GivesItsLanguagesAndTerms_AndIsNamedWithoutItsPath()
+	{
+		var path = Write("else/where/Main.tbx", Terms(new Term("projet", TermStatus.Preferred)).ToText());
+		var source = Write("Own.resx", Resx("Menu", "Open project"));
+		TranslationWorkspace With(string languages, params TranslationReference[] references) => new(Path.Combine(folder, "Own.transproj"), [source], languages, null, xliffFolder: "xliff", references: references) { BuildsCultureFiles = true };
+		var workspace = With("", new(path, "de;fr"), new("other/Main.tbx", "it"));
+		Assert.Equal(new[] { "de", "fr" }, workspace.Languages);
+		Assert.Equal(path, Assert.Single(workspace.References).TermbasePath); // the same name is the same project
+		Assert.Equal(new[] { "ro" }, With("ro", new TranslationReference(path, "de;fr")).Languages);
+
+		var terms = workspace.OpenTermbase();
+		Assert.Empty(terms.Concepts);
+		var xliff = workspace.OpenXliff("fr")!;
+		var file = workspace.OpenFile(workspace.Sources[0], "fr", xliff);
+		file.Catalog.Entries[0].MsgStr = "Ouvrir le projet";
+		xliff.Take(file, workspace.OriginalOf(workspace.Sources[0]), terms.GlossaryFor("fr"));
+		Assert.Contains("ref=\"urn:lextudio:termbase:Main#c-project\">projet</mrk>", xliff.ToText());
+
+		File.WriteAllText(path, "<tbx");
+		Assert.Equal(path, Assert.Throws<BrokenFileException>(() => workspace.OpenTermbase()).File);
+	}
+
+	[Fact]
 	public void FilesWithTheSameName_AreCalledByTheirPaths()
 	{
 		var a = Write("a/Forms/Texts.resx", Resx("a", "A"));

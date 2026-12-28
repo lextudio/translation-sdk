@@ -25,6 +25,13 @@ public sealed record TranslationSource(string Path, string Name)
 	}
 }
 
+/// <summary>A translation project that another one refers to, as a project or as a package: its terms are used, its texts are not.</summary>
+public sealed record TranslationReference(string TermbasePath, string Languages = "")
+{
+	/// <summary>The name of its terms in an <see cref="XliffFile"/>.</summary>
+	public string Name => Path.GetFileNameWithoutExtension(TermbasePath);
+}
+
 /// <summary>How far one source file is, over all languages.</summary>
 public sealed record SourceProgress(string Name, string Path, int Entries, int Percent, string Incomplete, string Error);
 
@@ -37,10 +44,14 @@ public sealed class TranslationWorkspace
 {
 	/// <summary>The item type of the neutral files, and the properties of the project.</summary>
 	public const string SourceItem = "TranslationSource", LanguagesProperty = "Languages", SourceLanguageProperty = "SourceLanguage", TermbaseProperty = "Termbase", XliffFolderProperty = "XliffFolder";
+	/// <summary>The item type of the <see cref="References"/>: the path of a TBX file, with the languages as metadata.</summary>
+	public const string ReferenceItem = "TranslationReference";
 	public const string ProjectExtension = ".transproj";
 
-	public TranslationWorkspace(string projectFile, IEnumerable<string> sources, string? languages, string? termbase, string? sourceLanguage = null, string? xliffFolder = null)
+	public TranslationWorkspace(string projectFile, IEnumerable<string> sources, string? languages, string? termbase, string? sourceLanguage = null, string? xliffFolder = null, IEnumerable<TranslationReference>? references = null)
 	{
+		// The same one may come as a project and as a package of another reference.
+		References = (references ?? []).DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
 		ProjectFile = projectFile;
 		SourceLanguage = string.IsNullOrWhiteSpace(sourceLanguage) ? "en" : sourceLanguage.Trim();
 		var folder = Path.GetDirectoryName(projectFile) ?? "";
@@ -51,11 +62,24 @@ public sealed class TranslationWorkspace
 		var names = files.Select(NameOf).ToList();
 		Sources = files.Select((f, i) => new TranslationSource(f, names.Count(n => string.Equals(n, names[i], StringComparison.OrdinalIgnoreCase)) == 1 ? names[i] : Path.GetRelativePath(folder, f).Replace('\\', '/')))
 			.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
-		var listed = (languages ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		var listed = Split(languages ?? "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		if (listed.Count == 0) listed = References.SelectMany(r => Split(r.Languages)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 		Languages = listed.Count > 0 ? listed : Sources.SelectMany(LanguagesOf).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(l => l, StringComparer.OrdinalIgnoreCase).ToList();
 		TermbasePath = Path.GetFullPath(Path.Combine(folder, string.IsNullOrWhiteSpace(termbase) ? Path.GetFileNameWithoutExtension(projectFile) + Termbase.FileExtension : termbase.Trim().Replace('\\', Path.DirectorySeparatorChar)));
 		XliffFolder = string.IsNullOrWhiteSpace(xliffFolder) ? null : Path.GetFullPath(Path.Combine(folder, xliffFolder.Trim().Replace('\\', Path.DirectorySeparatorChar)));
+
+		static string[] Split(string list) => list.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 	}
+
+	/// <summary>The projects whose terms are used too, the first before the next.</summary>
+	public IReadOnlyList<TranslationReference> References { get; }
+
+	/// <summary>The termbases of the <see cref="References"/>.</summary>
+	/// <exception cref="BrokenFileException">One is no TBX file.</exception>
+	public IReadOnlyList<ReferencedTermbase> OpenReferences() => References.Select(r => {
+		try { return new ReferencedTermbase(r.Name, new Termbase(File.ReadAllText(r.TermbasePath), SourceLanguage)); }
+		catch (FormatException ex) { throw new BrokenFileException(r.TermbasePath, ex); }
+	}).ToList();
 
 	/// <summary>Where the <see cref="XliffFile"/>s are, one for each language; null when the project keeps none.</summary>
 	public string? XliffFolder { get; }
@@ -149,7 +173,7 @@ public sealed class TranslationWorkspace
 	public string Name => Path.GetFileNameWithoutExtension(ProjectFile);
 	public string SourceLanguage { get; }
 	public IReadOnlyList<TranslationSource> Sources { get; }
-	/// <summary>The languages the project names, or those its files have.</summary>
+	/// <summary>The languages the project names, or those of its references, or those its files have.</summary>
 	public IReadOnlyList<string> Languages { get; }
 	public string TermbasePath { get; }
 
@@ -200,7 +224,7 @@ public sealed class TranslationWorkspace
 
 	/// <summary>The termbase as it is on disk; an empty one when there is none yet.</summary>
 	/// <exception cref="FormatException">It is no TBX file.</exception>
-	public Termbase OpenTermbase() => new(ReadIfExists(TermbasePath), SourceLanguage);
+	public Termbase OpenTermbase() => new(ReadIfExists(TermbasePath), SourceLanguage) { References = OpenReferences() };
 
 	/// <summary>Reads all files of a language. A file that cannot be read is left out and named in <paramref name="errors"/>.</summary>
 	public TranslatorModel Open(string language, Termbase? termbase, ICollection<ReadError> errors)

@@ -64,6 +64,26 @@ public sealed class TermbaseTests
 		Assert.Equal(before.Replace("Ordner", "Verzeichnis"), read.ToText());
 	}
 
+	[Fact]
+	public void AReferencedTermbase_CountsWhereTheOwnOneSaysNothing()
+	{
+		var main = new Termbase();
+		main.SetTerms(main.Add("breakpoint"), "de", [Preferred("Haltepunkt")]);
+		main.SetTerms(main.Add("report"), "de", [Preferred("Meldung")]);
+		main.SetTerms(main.Add("solution"), "de", [Preferred("Projektmappe")]);
+		var last = new Termbase();
+		last.SetTerms(last.Add("breakpoint"), "de", [Preferred("Unterbrechung")]);
+		last.SetTerms(last.Add("cell"), "de", [Preferred("Zelle")]);
+		var own = new Termbase("", "en") { References = [new("Main App", main), new("Last", last)] };
+		own.SetTerms(own.Add("report"), "de", [Preferred("Bericht")]);
+		own.SetTerms(own.Add("solution"), "fr", [Preferred("solution")]); // nothing about German
+		Assert.Equal(new[] {
+			"breakpoint=Haltepunkt urn:lextudio:termbase:Main%20App#c-breakpoint", "solution=Projektmappe urn:lextudio:termbase:Main%20App#c-solution",
+			"report=Bericht c-report", "cell=Zelle urn:lextudio:termbase:Last#c-cell" },
+			own.GlossaryFor("de").Terms.Select(t => t.Source + "=" + string.Join("|", t.Translations) + " " + t.ConceptId));
+		Assert.DoesNotContain("breakpoint", own.ToText());
+	}
+
 	[Theory]
 	[InlineData("<tbx>")]
 	[InlineData("<other/>")]

@@ -31,6 +31,17 @@ public sealed record TermConcept(string Id, string Definition, IReadOnlyDictiona
 	public IReadOnlyList<Term> In(string language) => Terms.TryGetValue(language, out var terms) ? terms : Array.Empty<Term>();
 }
 
+/// <summary>The termbase of another translation project, by its name: that of its file, wherever the file is on this computer.</summary>
+public sealed record ReferencedTermbase(string Name, Termbase Terms)
+{
+	const string Prefix = "urn:lextudio:termbase:";
+
+	/// <summary>How a concept of it is named outside of it: the same on every computer, unlike a path.</summary>
+	public string IdOf(string conceptId) => Prefix + Uri.EscapeDataString(Name) + "#" + conceptId;
+	/// <summary>Whether an id is one of a <see cref="ReferencedTermbase"/>.</summary>
+	public static bool IsReferenced(string conceptId) => conceptId.StartsWith(Prefix, StringComparison.Ordinal);
+}
+
 /// <summary>
 /// The terms of a translation project: one TBX file (ISO 30042, the TBX-Basic dialect) with every concept and its words in all
 /// languages, so that a term is the same in every file and other translation tools can read it. A concept has preferred,
@@ -102,6 +113,9 @@ public sealed class Termbase
 		}
 		return new TermConcept((string?)entry.Attribute("id") ?? "", DefinitionOf(entry)?.Value.Trim() ?? "", terms);
 	}
+
+	/// <summary>The termbases of the projects that this one refers to, the first before the next. They are read only; a term of this one counts before theirs.</summary>
+	public IReadOnlyList<ReferencedTermbase> References { get; init; } = Array.Empty<ReferencedTermbase>();
 
 	XElement EntryOf(string id) => Entries(document).First(e => (string?)e.Attribute("id") == id);
 
@@ -249,8 +263,26 @@ public sealed class Termbase
 		return null;
 	}
 
-	/// <summary>The terms to check the translations to a language against: one for each word of the source language.</summary>
+	/// <summary>
+	/// The terms to check the translations to a language against: one for each word of the source language, those of the
+	/// <see cref="References"/> too. A word that says nothing about the language leaves it to the next termbase.
+	/// </summary>
 	public TranslationGlossary GlossaryFor(string language)
+	{
+		var terms = TermsFor(language);
+		foreach (var reference in References) {
+			var known = terms.Where(Says).Select(t => t.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var added = reference.Terms.TermsFor(language).Where(t => !known.Contains(t.Source)).Select(t => t with { ConceptId = reference.IdOf(t.ConceptId) }).ToList();
+			var better = added.Where(Says).Select(t => t.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			var silent = terms.Where(t => !Says(t) && !better.Contains(t.Source)).Select(t => t.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
+			terms = terms.Where(t => !better.Contains(t.Source)).Concat(added.Where(t => !silent.Contains(t.Source))).ToList();
+		}
+		return new TranslationGlossary(terms);
+
+		static bool Says(GlossaryTerm term) => term.Translations.Count + term.Avoided.Count > 0;
+	}
+
+	List<GlossaryTerm> TermsFor(string language)
 	{
 		var terms = new List<GlossaryTerm>();
 		foreach (var concept in Concepts) {
@@ -262,7 +294,7 @@ public sealed class Termbase
 			foreach (var source in concept.In(sourceLanguage).Where(t => t.Status != TermStatus.Deprecated))
 				terms.Add(new GlossaryTerm(source.Text, preferred.Concat(forms).ToArray(), avoided) { ConceptId = concept.Id, Suggested = preferred });
 		}
-		return new TranslationGlossary(terms);
+		return terms;
 	}
 
 	public string ToText()

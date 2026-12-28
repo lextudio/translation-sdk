@@ -6,5 +6,21 @@
     <SourceLanguage Condition="'$(SourceLanguage)' == ''">en</SourceLanguage>
     <Termbase Condition="'$(Termbase)' == ''">$(MSBuildProjectName).tbx</Termbase>
     <XliffFolder Condition="'$(XliffFolder)' == ''">xliff</XliffFolder>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
   </PropertyGroup>
+  <!-- What NuGet needs to know to restore a package reference. Nothing is compiled, so the framework means nothing. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFrameworkIdentifier>.NETStandard</TargetFrameworkIdentifier>
+    <TargetFrameworkVersion>v2.0</TargetFrameworkVersion>
+    <TargetFrameworkMoniker>.NETStandard,Version=v2.0</TargetFrameworkMoniker>
+    <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
+    <BaseIntermediateOutputPath>obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/</BaseOutputPath>
+    <MSBuildProjectExtensionsPath>$(MSBuildProjectDirectory)/obj/</MSBuildProjectExtensionsPath>
+    <ProjectAssetsFile>$(MSBuildProjectExtensionsPath)project.assets.json</ProjectAssetsFile>
+  </PropertyGroup>
+  <!-- NuGet writes this one: it imports what the packages have, their TranslationReference items. -->
+  <Import Project="$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.props"
+          Condition="'$(ExcludeRestorePackageImports)' != 'true' and Exists('$(MSBuildProjectExtensionsPath)$(MSBuildProjectFile).nuget.g.props')" />
 </Project>
