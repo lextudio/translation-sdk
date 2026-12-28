@@ -67,10 +67,16 @@ The generator runs with the `dotnet` of the build and needs .NET 10 or later.
 State, source and target are standard XLIFF 2.1; persons and tools use its ITS module. What the standard has no place for
 is in the namespace `urn:lextudio:translation:1`, prefix `lx`.
 
+## The library
+
+The package `LeXtudio.Translation` has the code that reads, writes and checks these files, for a program that edits them. Its API is
+not stable yet.
+
 ## Building this repository
 
 ```bash
 dotnet test --project tests/LeXtudio.Translation.Tests
+dotnet pack src/LeXtudio.Translation -c Release -o artifacts/packages
 dotnet pack src/LeXtudio.Translation.Sdk -c Release -o artifacts/packages
 ```
 

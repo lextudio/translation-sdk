@@ -4,11 +4,18 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <LangVersion>preview</LangVersion>
-    <IsPackable>false</IsPackable>
+    <PackageId>LeXtudio.Translation</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <Authors>LeXtudio Inc.</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/lextudio/translation-sdk</PackageProjectUrl>
+    <Description>Reads and writes XLIFF 2.1, TBX, .po, .resx and string-resources.json files and checks translations. The library of LeXtudio.Translation.Sdk, for editors of translation projects.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="" />
     <InternalsVisibleTo Include="LeXtudio.Translation.Tests" />
-    <!-- OpenDevelop's Translator, which has this repository as a submodule. -->
+    <!-- OpenDevelop's Translator, which uses the package. -->
     <InternalsVisibleTo Include="ICSharpCode.Translations" />
     <InternalsVisibleTo Include="Translations.Tests" />
   </ItemGroup>

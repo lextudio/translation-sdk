@@ -1,6 +1,6 @@
 name: CI
 
-# Tests the SDK on every push. Started by hand with "publish", it also puts the package on lextudio's GitHub Packages.
+# Tests the SDK on every push. Started by hand with "publish", it also puts the packages on lextudio's GitHub Packages.
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the package to GitHub Packages
+        description: Publish the packages to GitHub Packages
         type: boolean
         default: false
 
@@ -37,8 +37,10 @@ jobs:
       - name: Test
         run: dotnet test --project tests/LeXtudio.Translation.Tests -c Release
       - name: Pack
-        run: dotnet pack src/LeXtudio.Translation.Sdk -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION"
-      - name: Check the package
+        run: |
+          dotnet pack src/LeXtudio.Translation -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION"
+          dotnet pack src/LeXtudio.Translation.Sdk -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION"
+      - name: Check the packages
         shell: bash
         run: |
           set -euo pipefail
@@ -47,7 +49,9 @@ jobs:
           for name in Sdk/Sdk.props Sdk/Sdk.targets tools/LeXtudio.Translation.Build.dll tools/LeXtudio.Translation.Build.runtimeconfig.json tools/LeXtudio.Translation.dll; do
             grep -qxF "$name" <<< "$names"
           done
-          echo "### LeXtudio.Translation.Sdk $PACKAGE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          names=$(unzip -Z1 "artifacts/packages/LeXtudio.Translation.$PACKAGE_VERSION.nupkg")
+          grep -qxF lib/net10.0/LeXtudio.Translation.dll <<< "$names"
+          echo "### LeXtudio.Translation and LeXtudio.Translation.Sdk $PACKAGE_VERSION" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: package
@@ -71,7 +75,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
-      - name: Push the package
+      - name: Push the packages
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: dotnet nuget push "packages/*.nupkg" --source https://nuget.pkg.github.com/lextudio/index.json --api-key "$GITHUB_TOKEN" --skip-duplicate
