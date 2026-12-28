@@ -19,7 +19,7 @@ projects, and is translated with one.
 ## The project file
 
 ```xml
-<Project Sdk="LeXtudio.Translation.Sdk/0.1.0">
+<Project Sdk="LeXtudio.Translation.Sdk/0.1.0-preview.7.1">
   <PropertyGroup>
     <Languages>de;fr;zh-Hans</Languages>
     <TranslationRoot>..</TranslationRoot>
@@ -29,6 +29,8 @@ projects, and is translated with one.
   </ItemGroup>
 </Project>
 ```
+
+The SDK is on [nuget.org](https://www.nuget.org/packages/LeXtudio.Translation.Sdk). It is a preview, so its version is written in full.
 
 `dotnet build App.transproj` writes the culture files below `obj/culture/`, in the same folders as their neutral files below
 `TranslationRoot`. It writes a file only when its text has changed, and deletes a file
@@ -55,6 +57,9 @@ The `Build` target returns the culture files, so a program can take them before 
   </ItemGroup>
 </Target>
 ```
+
+Delete the old culture files beside the neutral ones, such as `Texts.de.resx`, once their translations are in the XLIFF files. The
+program would compile both, and its build stops with `MSB3577`, two output files with the same name.
 
 A text without a translation is left out of the culture file, so the program shows the neutral text. A broken file stops the
 build with error `LXTR001`, which names the file and the line. A `<file original="...">` in an XLIFF file whose source the
