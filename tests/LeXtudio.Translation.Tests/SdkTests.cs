@@ -19,7 +19,7 @@ public sealed class SdkTests : IDisposable
 		var configuration = AppContext.BaseDirectory.Contains(Path.Combine("bin", "Release")) ? "Release" : "Debug";
 		project = Path.Combine(folder, "App.transproj");
 		File.WriteAllText(project, $"""
-			<Project DefaultTargets="Build">
+			<Project>
 			  <Import Project="{sdk}/Sdk/Sdk.props" />
 			  <PropertyGroup>
 			    <Languages>de;fr</Languages>
@@ -56,10 +56,11 @@ public sealed class SdkTests : IDisposable
 		File.WriteAllText(path, text);
 	}
 
-	(int ExitCode, string Output) Build(string target = "Build")
+	(int ExitCode, string Output) Build(string? target = null)
 	{
 		var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") { RedirectStandardOutput = true, WorkingDirectory = folder };
-		foreach (var argument in new[] { "msbuild", project, "-t:" + target, "-nologo", "-v:n", "-nodeReuse:false" }) start.ArgumentList.Add(argument);
+		foreach (var argument in new[] { "msbuild", project, "-nologo", "-v:n", "-nodeReuse:false" }) start.ArgumentList.Add(argument);
+		if (target != null) start.ArgumentList.Add("-t:" + target); // without one as a user builds: the default target has to be Build
 		using var process = Process.Start(start)!;
 		var output = process.StandardOutput.ReadToEnd();
 		process.WaitForExit();

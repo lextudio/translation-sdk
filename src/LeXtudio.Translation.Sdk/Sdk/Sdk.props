@@ -1,4 +1,4 @@
-<Project>
+<Project DefaultTargets="Build">
   <!-- LeXtudio.Translation.Sdk: a project whose XLIFF files have the translations of a program. Its build writes the files the
        program reads (Texts.de.resx, de/string-resources.json) from them. See README.md. -->
   <PropertyGroup>
