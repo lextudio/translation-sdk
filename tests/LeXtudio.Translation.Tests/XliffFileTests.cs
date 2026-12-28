@@ -48,6 +48,41 @@ public class XliffFileTests : IDisposable
 	string GermanOf(string name) => XDocument.Load(German).Descendants("data").Single(d => (string?)d.Attribute("name") == name).Element("value")!.Value;
 
 	[Fact]
+	public void WhenTheBuildWritesTheCultureFiles_OnlyTheXliffFileCounts()
+	{
+		Write(Neutral, ("A", "Open"), ("B", "Close"));
+		Write(German, ("A", "Öffnen"), ("B", "Schließen"));
+		Sync(origin: new TranslationOrigin(Tool: "Claude"));
+		File.Delete(German);
+		var workspace = new TranslationWorkspace(Path.Combine(folder, "P.transproj"), ["Texts.resx"], "de", null, null, "xliff") { BuildsCultureFiles = true };
+		var errors = new System.Collections.Generic.List<TranslationWorkspace.ReadError>();
+
+		var before = File.ReadAllText(Xliff);
+		var (changes, written) = workspace.Synchronize("de", null, true, errors);
+		Assert.Equal((0, 0, 0, 0), (changes.Added, changes.Changed, changes.Removed, changes.Taken));
+		Assert.Empty(written);
+		Assert.Equal(before, File.ReadAllText(Xliff));
+
+		// A text that is new, one whose source changed, and one that another tool translated again.
+		Write(Neutral, ("A", "Open"), ("B", "Close all"), ("C", "New"));
+		EditXliff("Öffnen", "Aufmachen");
+		// A culture file that is still there says nothing.
+		Write(German, ("A", "Old"), ("B", "Old"), ("C", "Old"));
+		(changes, written) = workspace.Synchronize("de", null, true, errors);
+		Assert.Equal((1, 1, 1), (changes.Added, changes.Changed, changes.ToCheck));
+		Assert.Empty(written);
+		Assert.Equal("Old", GermanOf("A"));
+
+		var model = workspace.Open("de", null, errors);
+		Assert.Empty(errors);
+		Assert.Equal(["Aufmachen", "Schließen", ""], model.AllRows.Select(row => row.Translation));
+		Assert.Equal([TranslationState.Translated, TranslationState.Fuzzy, TranslationState.Untranslated], model.AllRows.Select(row => row.State));
+		var units = XDocument.Load(Xliff).Descendants().Where(e => e.Name.LocalName == "unit").ToList();
+		Assert.DoesNotContain(units[0].Attributes(), attribute => attribute.Name.LocalName == "tool");
+		Assert.Contains(units[1].Attributes(), attribute => attribute.Name.LocalName == "tool");
+	}
+
+	[Fact]
 	public void TheFirstFile_HasAllTexts_AndTheSecondTimeNothingChanges()
 	{
 		Write(Neutral, ("A", "Open"), ("B", "Close  \n line"), ("C", "Not yet"));

@@ -61,6 +61,16 @@ public sealed class TranslationWorkspace
 	public string? XliffFolder { get; }
 	public string? XliffPathFor(string language) => XliffFolder == null ? null : Path.Combine(XliffFolder, language + XliffFile.FileExtension);
 
+	/// <summary>The property that is true in a project of the translation SDK.</summary>
+	public const string SdkProperty = "UsingLeXtudioTranslationSdk";
+
+	/// <summary>
+	/// Whether the build writes the culture files (<see cref="CultureFiles"/>). The XLIFF files are then the only place of the
+	/// translations: a culture file beside its neutral file is neither read nor written.
+	/// </summary>
+	public bool BuildsCultureFiles { get => buildsCultureFiles && XliffFolder != null; init => buildsCultureFiles = value; }
+	readonly bool buildsCultureFiles;
+
 	/// <summary>How an <see cref="XliffFile"/> names a neutral file.</summary>
 	public string OriginalOf(TranslationSource source) => Path.GetRelativePath(XliffFolder!, source.Path).Replace('\\', '/');
 
@@ -76,10 +86,15 @@ public sealed class TranslationWorkspace
 	}
 
 	/// <summary>The file of one source in a language, together with what the XLIFF file has of it.</summary>
+	/// <param name="text">The culture file's text when it is not the one on disk; without meaning when the build writes it.</param>
 	public TranslationFile OpenFile(TranslationSource source, string language, XliffFile? xliff, XliffChanges? changes = null, string? text = null, TranslationOrigin? origin = null)
 	{
 		if (xliff == null) return OpenFile(source, language, text);
-		var file = OpenFile(source, language, text, new TranslationReviews { KeepsOrigins = true });
+		var file = OpenFile(source, language, BuildsCultureFiles ? "" : text, new TranslationReviews { KeepsOrigins = true });
+		if (BuildsCultureFiles) {
+			var translations = xliff.TranslationsOf(OriginalOf(source));
+			foreach (var entry in file.Catalog.Entries) entry.MsgStr = translations.GetValueOrDefault(entry.Context ?? "") ?? "";
+		}
 		var found = xliff.Merge(file, OriginalOf(source), origin);
 		changes?.Add(found);
 		return file;
