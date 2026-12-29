@@ -97,6 +97,16 @@ public sealed class TranslationWorkspace
 	public bool BuildsCultureFiles { get => buildsCultureFiles && XliffFolder != null; init => buildsCultureFiles = value; }
 	readonly bool buildsCultureFiles;
 
+	/// <summary>The languages, separated by semicolons, that the build does not write a source in, by its path: they have a file of their own that is made by hand.</summary>
+	public IEnumerable<(string Path, string Languages)> Exclusions { init => excluded = value.SelectMany(e => e.Languages.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), (e, l) => FullPathOf(e.Path) + "|" + l).ToHashSet(StringComparer.OrdinalIgnoreCase); }
+	readonly HashSet<string> excluded = [];
+	public bool IsExcluded(TranslationSource source, string language) => excluded.Contains(source.Path + "|" + language);
+
+	/// <summary>Pages that another tool writes in every language. They are no sources, but links lead to them.</summary>
+	public IEnumerable<string> OtherPages { get => otherPages; init => otherPages = value.Select(FullPathOf).ToList(); }
+	readonly IReadOnlyList<string> otherPages = [];
+	string FullPathOf(string path) => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ProjectFile) ?? "", path.Replace('\\', Path.DirectorySeparatorChar)));
+
 	/// <summary>How an <see cref="XliffFile"/> names a neutral file.</summary>
 	public string OriginalOf(TranslationSource source) => Path.GetRelativePath(XliffFolder!, source.Path).Replace('\\', '/');
 

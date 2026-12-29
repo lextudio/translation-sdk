@@ -11,7 +11,7 @@ try {
 	string Value(string name) => lines[name].FirstOrDefault() ?? "";
 	var workspace = new TranslationWorkspace(Value("project"), lines["source"], Value("languages"), Value("termbase"), Value("sourceLanguage"), Value("xliffFolder"),
 		lines["reference"].Select(r => r.Split('|', 2)).Select(r => new TranslationReference(r[0], r.ElementAtOrDefault(1) ?? ""))) {
-		BuildsCultureFiles = true, PageMinimum = Value("pageMinimum") is { Length: > 0 } minimum ? Number(minimum, "TranslationPageMinimum") : 80
+		BuildsCultureFiles = true, OtherPages = lines["page"], Exclusions = lines["exclude"].Select(r => r.Split('|', 2)).Select(r => (r[0], r.ElementAtOrDefault(1) ?? "")), PageMinimum = Value("pageMinimum") is { Length: > 0 } minimum ? Number(minimum, "TranslationPageMinimum") : 80
 	};
 	string root = Path.GetFullPath(Value("root")), output = Path.GetFullPath(Value("output"));
 	if (Value("command") is { Length: > 0 } command) return Run(command, new TranslationTasks(workspace, root, output) { InterfaceFolders = lines["interface"].ToList() }, Value);

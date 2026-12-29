@@ -64,7 +64,7 @@ public static class CultureFiles
 	}
 
 	/// <summary>Writes the culture files of all languages, only where they differ, and deletes those of the last time that are no longer wanted.</summary>
-	/// <param name="previous">The culture files of the last time. No other file is deleted: the folder may have files of its own.</param>
+	/// <param name="previous">The culture files of the last time. No other file is deleted: the folder may have files of its own. One that the project now leaves to somebody else is kept too.</param>
 	/// <returns>All culture files, how many were written, and what the XLIFF files have for a source that the project does not have.</returns>
 	/// <exception cref="AggregateException">With a <see cref="BrokenFileException"/> for each broken file that was found.</exception>
 	public static (IReadOnlyList<string> Files, int Written, IReadOnlyList<(string Xliff, string Original)> Unknown) Write(TranslationWorkspace workspace, string root, string output, IEnumerable<string> previous)
@@ -78,16 +78,17 @@ public static class CultureFiles
 			var xliff = In(path, () => new XliffFile(File.ReadAllText(path), workspace.SourceLanguage, language));
 			unknown.AddRange(workspace.TextsWithoutSource(xliff).Select(original => (path, original)));
 			// Which pages there are has to be known before the first link is written.
+			var others = workspace.OtherPages.Concat(workspace.Sources.Where(s => workspace.IsExcluded(s, language)).Select(s => s.Path)).Select(NameOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
 			var pages = new Dictionary<string, (TranslationSource Source, TranslationFile File)>(StringComparer.OrdinalIgnoreCase);
-			foreach (var source in workspace.Sources.Where(s => MarkdownPage.IsPage(s.Path)))
+			foreach (var source in workspace.Sources.Where(s => MarkdownPage.IsPage(s.Path) && !workspace.IsExcluded(s, language)))
 				if (OpenPage(workspace, source, language, In(path, () => xliff.TranslationsOf(workspace.OriginalOf(source)))) is { } page)
-					pages.Add(Path.GetRelativePath(root, source.Path).Replace('\\', '/'), (source, page));
+					pages.Add(NameOf(source.Path), (source, page));
 			foreach (var (name, page) in pages) {
 				var file = OutputPath(page.Source, language, root, output);
 				var format = (MarkdownFormat)page.File.Format;
-				Save(file, format.Write(page.File.Catalog, new MarkdownLinks(root, output, language, name, pages.ContainsKey).ToTranslated, File.Exists(file) ? File.ReadAllText(file) : null));
+				Save(file, format.Write(page.File.Catalog, new MarkdownLinks(root, output, language, name, page => pages.ContainsKey(page) || others.Contains(page)).ToTranslated, File.Exists(file) ? File.ReadAllText(file) : null));
 			}
-			foreach (var source in workspace.Sources.Where(s => !MarkdownPage.IsPage(s.Path))) {
+			foreach (var source in workspace.Sources.Where(s => !MarkdownPage.IsPage(s.Path) && !workspace.IsExcluded(s, language))) {
 				if (In(path, () => xliff.TranslationsOf(workspace.OriginalOf(source))) is not { Count: > 0 } translations) continue;
 				if (In(source.Path, () => TextOf(source, language, translations)) is not { } text) continue;
 				Save(OutputPath(source, language, root, output), text);
@@ -104,9 +105,12 @@ public static class CultureFiles
 			}
 		}).ToList();
 		var all = results.SelectMany(r => r.files).ToList();
-		foreach (var file in previous.Except(all, StringComparer.Ordinal))
+		var kept = workspace.Languages.SelectMany(l => workspace.Sources.Where(s => workspace.IsExcluded(s, l)).Concat(workspace.OtherPages.Select(p => new TranslationSource(p, p))).Select(s => OutputPath(s, l, root, output)));
+		foreach (var file in previous.Except(all, StringComparer.Ordinal).Except(kept, StringComparer.Ordinal))
 			if (File.Exists(file)) File.Delete(file);
 		return (all, results.Sum(r => r.written), results.SelectMany(r => r.unknown).ToList());
+
+		string NameOf(string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 
 		static T In<T>(string file, Func<T> read)
 		{

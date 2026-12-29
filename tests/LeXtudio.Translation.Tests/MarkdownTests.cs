@@ -190,10 +190,37 @@ public sealed class MarkdownTests : IDisposable
 		File.Delete(PathOf("translations/xliff/de.xlf"));
 
 		var (_, skipped) = Tasks().Import("de", Model);
-		Assert.Equal(["next.md, other"], skipped);
+		Assert.Equal(["next.md, other: the source has nothing more, the page has Paragraph \"Zwei.\""], skipped);
 		Build();
 		Assert.Equal(written, File.ReadAllText(PathOf("de/start.md")));
 		Assert.Equal("# Weiter\n\n## Gleich {#same}\n\nMehr.\n\n## Anders {#other}\n\nOne.\n", File.ReadAllText(PathOf("de/next.md")));
+	}
+
+	[Fact]
+	public void PagesOfOthers_AreLinkedToAndLeftAlone()
+	{
+		Write("start.md", "# Start\n\n[Home](index.md), [tour](tours/one.md), [site](/tours/one)\n");
+		Write("index.md", "# Home\n\nText.\n");
+		Write("tours/one.md", "# One\n");
+		TranslateAll("de");
+		Build();
+		var previous = new[] { PathOf("de/index.md"), PathOf("de/start.md") };
+		Assert.All(previous, f => Assert.True(File.Exists(f)));
+		Write("de/index.md", "Own.\n");
+
+		var workspace = new TranslationWorkspace(PathOf("translations/Docs.transproj"), ["../start.md", "../index.md"], "de;fr", null, null, "xliff") {
+			BuildsCultureFiles = true, Exclusions = [("../index.md", "DE")], OtherPages = ["../tours/one.md"]
+		};
+		var (files, _, _) = CultureFiles.Write(workspace, folder, folder, previous);
+		Assert.Equal([PathOf("de/start.md")], files);
+		Assert.Equal("Own.\n", File.ReadAllText(PathOf("de/index.md")));
+		var start = File.ReadAllText(PathOf("de/start.md"));
+		Assert.Contains("(index.md)", start);
+		Assert.Contains("(tours/one.md)", start);
+		Assert.Contains("(/de/tours/one)", start);
+		var tasks = new TranslationTasks(workspace, folder, folder);
+		Assert.DoesNotContain("index.md", string.Join("\n", tasks.Status("de")));
+		Assert.Contains("index.md", string.Join("\n", tasks.Status("fr")));
 	}
 
 	[Fact]

@@ -74,7 +74,7 @@ public static class MarkdownImport
 	/// The translations of the page's blocks. Pages with the same structure go text by text, else each section that has the same
 	/// structure in both.
 	/// </summary>
-	/// <param name="skipped">The anchors of the sections that are not the same.</param>
+	/// <param name="skipped">The anchors of the sections that are not the same, each with the first place that differs.</param>
 	public static IReadOnlyDictionary<MarkdownBlock, string> Match(MarkdownPage page, MarkdownPage translated, ICollection<string> skipped)
 	{
 		var result = new Dictionary<MarkdownBlock, string>(ReferenceEqualityComparer.Instance);
@@ -85,7 +85,7 @@ public static class MarkdownImport
 		for (var i = 0; i < own.Count; i++) {
 			var other = byPlace ? others[i] : others.FirstOrDefault(s => s.Anchor == own[i].Anchor);
 			if (other.Blocks != null && Take(own[i].Blocks, other.Blocks)) continue;
-			skipped.Add(own[i].Anchor);
+			skipped.Add(own[i].Anchor + ": " + (other.Blocks == null ? "the page has no such section" : Difference(own[i].Blocks, other.Blocks)));
 			// The heading is the same section all the same.
 			if (other.Blocks != null) Take(own[i].Blocks.Take(1).ToList(), other.Blocks.Take(1).ToList());
 		}
@@ -96,6 +96,15 @@ public static class MarkdownImport
 			if (!blocks.Select(b => b.Shape).SequenceEqual(translations.Select(b => b.Shape), StringComparer.Ordinal)) return false;
 			for (var i = 0; i < blocks.Count; i++) result[blocks[i]] = translations[i].Lines;
 			return true;
+		}
+
+		static string Difference(List<MarkdownBlock> blocks, List<MarkdownBlock> translations)
+		{
+			var i = 0;
+			while (i < blocks.Count && i < translations.Count && blocks[i].Shape == translations[i].Shape) i++;
+			return $"the source has {At(blocks)}, the page has {At(translations)}";
+
+			string At(List<MarkdownBlock> list) => i >= list.Count ? "nothing more" : $"{list[i].Kind} \"{(list[i].Text.Length > 60 ? list[i].Text[..60] + "…" : list[i].Text).Replace('\n', ' ')}\"";
 		}
 
 		static List<(string Anchor, List<MarkdownBlock> Blocks)> Sections(MarkdownPage page)

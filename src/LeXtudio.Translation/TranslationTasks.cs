@@ -86,7 +86,7 @@ public sealed class TranslationTasks
 		XliffFile xliff;
 		try { xliff = workspace.OpenXliff(known)!; }
 		catch (FormatException ex) { throw new BrokenFileException(path, ex); }
-		var files = workspace.Sources.Select(source => {
+		var files = workspace.Sources.Where(s => !workspace.IsExcluded(s, known)).Select(source => {
 			try { return workspace.OpenFile(source, known, xliff); }
 			catch (FormatException ex) when (ex is not BrokenFileException) { throw new BrokenFileException(source.Path, ex); }
 		}).ToList();
@@ -201,7 +201,7 @@ public sealed class TranslationTasks
 			var links = new MarkdownLinks(root, output, opened.Language, Path.GetRelativePath(root, source.Path), _ => false);
 			var different = new List<string>();
 			var texts = MarkdownImport.Match(format.Page, new MarkdownPage(File.ReadAllText(path)), different);
-			skipped.AddRange(different.Select(anchor => file.Name + ", " + anchor));
+			skipped.AddRange(different.Select(place => file.Name + ", " + place));
 			var rows = opened.Model.AllRows.Where(r => r.File == file).ToDictionary(r => r.Context, StringComparer.Ordinal);
 			for (var i = 0; i < format.Keys.Count; i++) {
 				if (!texts.TryGetValue(format.Page.Blocks[i], out var text) || text.Length == 0 || !rows.TryGetValue(format.Keys[i], out var row) || row.Translation.Length > 0) continue;

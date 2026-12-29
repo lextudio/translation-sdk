@@ -112,6 +112,10 @@ source: code blocks, HTML blocks, comments, link definitions.
 - A link leads to the page of the same language when that one is written, and else to the source page: `/start` becomes `/de/start`,
   and `next.md` becomes `../next.md` or stays.
 - Give headings a fixed address, `## Start {#start}`. Then links to it work in every language.
+- A page that has a version of its own in some languages is left to it with `ExcludeLanguages`:
+  `<TranslationSource Update="../index.md" ExcludeLanguages="zh-hans;zh-hant" />`. The build neither writes nor deletes that version.
+- Pages that another tool writes in every language are named with `<TranslationPage Include="../walkthroughs/**/*.md" />`, so that
+  links lead to them.
 - A part between `<!-- name: ... -->` and `<!-- /name -->` belongs to another tool. It stays as it is in the written page.
 
 The texts of a page have no names, so each gets a key when it is first seen. A text that is moved or changed keeps its key and so
