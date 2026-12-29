@@ -138,6 +138,8 @@ public sealed class TranslationGlossary
 				start += match.Value.IndexOf(code, StringComparison.Ordinal);
 				var at = targetText.IndexOf(code, StringComparison.Ordinal);
 				if (at < 0) continue;
+				// A placeholder inside the code has its own mark, and marks do not overlap.
+				if (IsTaken(inSource, sourcePlaces, start, code.Length) || IsTaken(inTarget, targetPlaces, at, code.Length)) continue;
 				Take(inSource, ref sourceText, sourcePlaces, start, code.Length, "");
 				Take(inTarget, ref targetText, targetPlaces, at, code.Length, "");
 			}
@@ -154,6 +156,9 @@ public sealed class TranslationGlossary
 			}
 		}
 		return (inSource.OrderBy(m => m.Start).ToList(), inTarget.OrderBy(m => m.Start).ToList());
+
+		static bool IsTaken(List<TextMark> marks, List<int> places, int start, int length)
+			=> marks.Any(m => m.Start <= places[start + length - 1] && m.Start + m.Length > places[start]);
 
 		static void Take(List<TextMark> marks, ref string text, List<int> places, int start, int length, string concept)
 		{

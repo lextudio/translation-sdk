@@ -48,6 +48,19 @@ public class XliffFileTests : IDisposable
 	string GermanOf(string name) => XDocument.Load(German).Descendants("data").Single(d => (string?)d.Attribute("name") == name).Element("value")!.Value;
 
 	[Fact]
+	public void APlaceholderInsideCode_IsMarkedAlone()
+	{
+		var line = "<TextBlock Text=\"{Binding Name, StringFormat='Hello, {0}!'}\" />";
+		Write(Neutral, ("A", "Write:\n" + line));
+		Write(German, ("A", "Schreiben:\n" + line));
+		Sync(termbase: new Termbase());
+		XNamespace ns = "urn:oasis:names:tc:xliff:document:2.0";
+		var target = XDocument.Load(Xliff, LoadOptions.PreserveWhitespace).Descendants(ns + "target").Single();
+		Assert.Equal("Schreiben:\n" + line, target.Value);
+		Assert.Contains("{0}", target.Descendants(ns + "mrk").Select(m => m.Value));
+	}
+
+	[Fact]
 	public void WhenTheBuildWritesTheCultureFiles_OnlyTheXliffFileCounts()
 	{
 		Write(Neutral, ("A", "Open"), ("B", "Close"));
