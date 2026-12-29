@@ -195,4 +195,29 @@ public sealed class MarkdownTests : IDisposable
 		Assert.Equal(written, File.ReadAllText(PathOf("de/start.md")));
 		Assert.Equal("# Weiter\n\n## Gleich {#same}\n\nMehr.\n\n## Anders {#other}\n\nOne.\n", File.ReadAllText(PathOf("de/next.md")));
 	}
+
+	[Fact]
+	public void NamesOfTheProgram_AreListedAndChecked()
+	{
+		var program = new XliffFile("""
+			<xliff version="2.1" srcLang="en" trgLang="de" xmlns="urn:oasis:names:tc:xliff:document:2.0"><file id="a" original="a.resx">
+			<unit id="1" name="Tools"><segment><source>&amp;Tools</source><target>E&amp;xtras</target></segment></unit>
+			<unit id="2" name="Options"><segment><source>_Options...</source><target>Optionen(&amp;O)...</target></segment></unit>
+			<unit id="3" name="Run"><segment><source>Run</source></segment></unit>
+			</file></xliff>
+			""", "en", "de");
+		var names = new InterfaceNames([program]);
+		const string text = "Choose **Tools > Options…**, then **Run** or **Something else**.";
+		Assert.Equal(["Tools=Extras", "Options=Optionen", "Run=Run"], names.In(text).Select(n => n.Name + "=" + string.Join("|", n.Shown)));
+		Assert.Empty(names.Missing(text, "Wählen Sie **Extras > Optionen**, dann **Run**."));
+		Assert.Equal(["Tools"], names.Missing(text, "Wählen Sie **Werkzeuge > Optionen**, dann **Run**.").Select(n => n.Name));
+
+		Write("App/DE.xlf", program.ToText());
+		Write("start.md", "# Start\n\n" + text + "\n");
+		var tasks = new TranslationTasks(Workspace(), folder, folder) { InterfaceFolders = [PathOf("App"), PathOf("absent")] };
+		var entry = tasks.Todo("de").List.Entries.Single(e => e.Names != null);
+		Assert.Equal("Extras", entry.Names!["Tools"]);
+		Assert.Contains("\"Tools\" as \"Extras\"", Assert.Single(tasks.Apply(new("de", [entry with { Translation = "**Werkzeuge > Optionen**, **Run**" }]), Model).Remarks));
+		Assert.Single(tasks.CheckNames("de"));
+	}
 }

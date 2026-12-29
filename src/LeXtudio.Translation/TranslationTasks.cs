@@ -18,6 +18,8 @@ public sealed record TranslationTodo(string Source, string Name, string Text)
 	public string? OldText { get; init; }
 	/// <summary>The terms in the text and how they are translated.</summary>
 	public IReadOnlyDictionary<string, string>? Terms { get; init; }
+	/// <summary>What the menus, windows and buttons that the text names are called in the program; see <see cref="InterfaceNames"/>.</summary>
+	public IReadOnlyDictionary<string, string>? Names { get; init; }
 	/// <summary>The texts around it in the source.</summary>
 	public string? Before { get; init; }
 	public string? After { get; init; }
@@ -68,6 +70,11 @@ public sealed class TranslationTasks
 		this.output = output;
 	}
 
+	/// <summary>The folders with the XLIFF files of the program that the texts are about.</summary>
+	public IReadOnlyList<string> InterfaceFolders { get; init; } = [];
+	InterfaceNames NamesFor(string language) => InterfaceNames.Open(InterfaceFolders, workspace.SourceLanguage, language);
+	static string Remark((string Name, IReadOnlyList<string> Shown) name) => $"The program shows \"{name.Name}\" as \"{string.Join("\" or \"", name.Shown)}\"";
+
 	/// <summary>One language with its files.</summary>
 	sealed record Opened(string Language, XliffFile Xliff, TranslatorModel Model, TranslationGlossary Glossary, IReadOnlyDictionary<string, TranslationSource> Sources);
 
@@ -108,16 +115,18 @@ public sealed class TranslationTasks
 		var rows = opened.Model.AllRows.Where(r => !r.IsReadOnly).ToList();
 		var wanted = rows.Select((row, index) => (row, index)).Where(r => r.row.State is TranslationState.Untranslated or TranslationState.Fuzzy && r.row.File.Name.Contains(only, StringComparison.OrdinalIgnoreCase)).ToList();
 		var done = rows.Where(r => r.State == TranslationState.Translated).Select(r => (Row: r, Words: MarkdownKeys.WordsOf(r.Source))).Where(r => r.Words.Count > 1).ToList();
+		var interfaceNames = NamesFor(opened.Language);
 		var entries = wanted.Take(maximum).AsParallel().AsOrdered().Select(w => {
 			var (row, index) = w;
 			var words = MarkdownKeys.WordsOf(row.Source);
 			var similar = done.Select(d => (d.Row, Likeness: MarkdownKeys.LikenessOf(words, d.Words))).Where(d => d.Likeness >= 0.6).DefaultIfEmpty().MaxBy(d => d.Likeness).Row;
 			var isOld = row.State == TranslationState.Fuzzy;
 			var terms = row.Terms.Where(t => t.Suggested.Count > 0).DistinctBy(t => t.Source).ToDictionary(t => t.Source, t => string.Join(" | ", t.Suggested) + (t.Avoided.Count == 0 ? "" : " (not: " + string.Join(", ", t.Avoided) + ")"));
+			var names = interfaceNames.In(row.Source).ToDictionary(n => n.Name, n => string.Join(" | ", n.Shown));
 			return new TranslationTodo(row.File.Name, row.Context, row.Source) {
 				Comment = NullIfEmpty(row.ExtractedComment), Old = isOld ? row.Translation : null,
 				OldText = isOld ? NullIfEmpty(row.File.Reviews?.Find(row.Context, row.Translation)?.PreviousSource ?? "") : null,
-				Terms = terms.Count == 0 ? null : terms, Before = Neighbour(index - 1, row), After = Neighbour(index + 1, row), Similar = similar?.Source, SimilarTranslation = similar?.Translation
+				Terms = terms.Count == 0 ? null : terms, Names = names.Count == 0 ? null : names, Before = Neighbour(index - 1, row), After = Neighbour(index + 1, row), Similar = similar?.Source, SimilarTranslation = similar?.Translation
 			};
 		}).ToList();
 		return (new TranslationTodoList(opened.Language, entries), wanted.Count);
@@ -135,6 +144,7 @@ public sealed class TranslationTasks
 		var rows = opened.Model.AllRows.Where(r => !r.IsReadOnly).ToDictionary(r => (r.File.Name, r.Context));
 		var changed = new HashSet<TranslationFile>();
 		List<string> refused = [], remarks = [];
+		var interfaceNames = NamesFor(opened.Language);
 		var written = 0;
 		foreach (var entry in list.Entries.Where(e => !string.IsNullOrEmpty(e.Translation))) {
 			var place = entry.Source + ", " + entry.Name + ": ";
@@ -156,6 +166,7 @@ public sealed class TranslationTasks
 				continue;
 			}
 			remarks.AddRange(problems.Select(p => place + p.Kind + " " + p.Detail));
+			remarks.AddRange(interfaceNames.Missing(row.Source, entry.Translation).Select(n => place + Remark(n)));
 			Set(row, entry.Translation, origin);
 			changed.Add(row.File);
 			written++;
@@ -201,6 +212,15 @@ public sealed class TranslationTasks
 		}
 		Save(opened, changed);
 		return (written, skipped);
+	}
+
+	/// <summary>The translations that name a menu, a window or a button otherwise than the program does, one line for each name.</summary>
+	public IReadOnlyList<string> CheckNames(string language, string only = "")
+	{
+		var opened = Open(language);
+		var names = NamesFor(opened.Language);
+		return opened.Model.AllRows.Where(r => !r.IsReadOnly && r.Translation.Length > 0 && r.File.Name.Contains(only, StringComparison.OrdinalIgnoreCase))
+			.SelectMany(r => names.Missing(r.Source, r.Translation).Select(n => $"{r.File.Name}, {r.Context}: {Remark(n)}: {r.Translation}")).ToList();
 	}
 
 	/// <summary>How far the languages are, one line for each; for one language also its sources that are not done.</summary>

@@ -14,7 +14,7 @@ try {
 		BuildsCultureFiles = true, PageMinimum = Value("pageMinimum") is { Length: > 0 } minimum ? Number(minimum, "TranslationPageMinimum") : 80
 	};
 	string root = Path.GetFullPath(Value("root")), output = Path.GetFullPath(Value("output"));
-	if (Value("command") is { Length: > 0 } command) return Run(command, new TranslationTasks(workspace, root, output), Value);
+	if (Value("command") is { Length: > 0 } command) return Run(command, new TranslationTasks(workspace, root, output) { InterfaceFolders = lines["interface"].ToList() }, Value);
 	// A word has one place where it is decided: the project that this one refers to.
 	var duplicates = workspace.OpenTermbase().Duplicates;
 	foreach (var (concept, word, reference) in duplicates)
@@ -57,6 +57,12 @@ static int Run(string command, TranslationTasks tasks, Func<string, string> valu
 			var (written, skipped) = tasks.Import(language, Origin());
 			foreach (var place in skipped) Console.WriteLine($"Not taken over, because it is not built like the source: {place}");
 			Console.WriteLine($"{language}: {written} translations taken over");
+			return 0;
+		}
+		case "names": {
+			var different = tasks.CheckNames(language, value("only"));
+			foreach (var line in different) Console.WriteLine(line);
+			Console.WriteLine($"{language}: {different.Count} names differ from the program");
 			return 0;
 		}
 		case "status":

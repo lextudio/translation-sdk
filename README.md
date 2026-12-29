@@ -132,6 +132,7 @@ dotnet build App.transproj -t:TranslationApply -p:TranslationLanguage=de -p:Tran
 | `TranslationStatus` | Shows how far each language is; with `TranslationLanguage`, also the files that are not done |
 | `TranslationTodo` | Writes the texts to translate or to check into `obj/todo.<language>.json`, each with its terms, the texts around it, a similar text that is translated, and the old text when the source has changed |
 | `TranslationApply` | Writes the `translation` of each entry of that file into the XLIFF file. A translation with a wrong placeholder, or of a text that has changed since, is refused with the warning `LXTR006` |
+| `TranslationCheckNames` | Shows the translations that call a menu, a window or a button otherwise than the program does |
 | `TranslationImport` | Takes over Markdown pages that were translated by hand and lie where the build would write them. A section that is not built like the source is named and left out |
 
 | Property | Meaning |
@@ -141,6 +142,16 @@ dotnet build App.transproj -t:TranslationApply -p:TranslationLanguage=de -p:Tran
 | `TranslationFile` | Another file than `obj/todo.<language>.json` |
 | `TranslationOnly` | Only sources with this in their name |
 | `TranslationMaximum` | How many texts `TranslationTodo` writes, 200 by default |
+
+A manual names menus and buttons in bold, `**Tools > Options**`. Tell the project where the XLIFF files of the program are, and
+`TranslationTodo` lists what these names are in the language, `TranslationApply` shows where a translation has another word, and
+`TranslationCheckNames` looks at all translations:
+
+```xml
+<ItemGroup>
+  <TranslationInterface Include="../../App/translations/xliff" />
+</ItemGroup>
+```
 
 ## The marks in the XLIFF files
 
