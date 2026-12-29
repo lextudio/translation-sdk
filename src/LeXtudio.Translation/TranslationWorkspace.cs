@@ -14,6 +14,8 @@ public sealed record TranslationSource(string Path, string Name)
 	public string FileFor(string language)
 	{
 		var folder = System.IO.Path.GetDirectoryName(Path)!;
+		// A page is only written by the build, which has its own place for it: this is a name.
+		if (MarkdownPage.IsPage(Path)) return System.IO.Path.Combine(folder, System.IO.Path.GetFileNameWithoutExtension(Path) + "." + language + MarkdownPage.FileExtension);
 		if (JsonStringsFormat.IsStringsFile(Path)) {
 			var name = System.IO.Path.GetFileName(Path);
 			var existing = Directory.Exists(folder) ? Directory.EnumerateDirectories(folder).FirstOrDefault(d => string.Equals(System.IO.Path.GetFileName(d), language, StringComparison.OrdinalIgnoreCase)) : null;
@@ -57,9 +59,9 @@ public sealed class TranslationWorkspace
 		var folder = Path.GetDirectoryName(projectFile) ?? "";
 		// A pattern may also find the culture files.
 		var files = sources.Select(s => Path.GetFullPath(Path.Combine(folder, s.Replace('\\', Path.DirectorySeparatorChar)))).Where(f => ResourceFormat.CultureOf(f) == null)
-			.Where(f => JsonStringsFormat.IsStringsFile(f) || string.Equals(Path.GetExtension(f), ".resx", StringComparison.OrdinalIgnoreCase))
+			.Where(f => JsonStringsFormat.IsStringsFile(f) || MarkdownPage.IsPage(f) || string.Equals(Path.GetExtension(f), ".resx", StringComparison.OrdinalIgnoreCase))
 			.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-		var names = files.Select(NameOf).ToList();
+		var names = files.Select(f => MarkdownPage.IsPage(f) ? PageNameOf(Path.GetRelativePath(folder, f)) : NameOf(f)).ToList();
 		Sources = files.Select((f, i) => new TranslationSource(f, names.Count(n => string.Equals(n, names[i], StringComparison.OrdinalIgnoreCase)) == 1 ? names[i] : Path.GetRelativePath(folder, f).Replace('\\', '/')))
 			.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
 		var listed = Split(languages ?? "").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -121,8 +123,10 @@ public sealed class TranslationWorkspace
 	public TranslationFile OpenFile(TranslationSource source, string language, XliffFile? xliff, XliffChanges? changes = null, string? text = null, TranslationOrigin? origin = null)
 	{
 		if (xliff == null) return OpenFile(source, language, text);
-		var file = OpenFile(source, language, BuildsCultureFiles ? "" : text, new TranslationReviews { KeepsOrigins = true });
-		if (BuildsCultureFiles) {
+		var reviews = new TranslationReviews { KeepsOrigins = true };
+		var isPage = MarkdownPage.IsPage(source.Path);
+		var file = isPage ? OpenPage(source, language, xliff, reviews) : OpenFile(source, language, BuildsCultureFiles ? "" : text, reviews);
+		if (BuildsCultureFiles || isPage) {
 			var translations = xliff.TranslationsOf(OriginalOf(source));
 			foreach (var entry in file.Catalog.Entries) entry.MsgStr = translations.GetValueOrDefault(entry.Context ?? "") ?? "";
 		}
@@ -164,8 +168,49 @@ public sealed class TranslationWorkspace
 		return (changes, written);
 	}
 
+	/// <summary>How much of a page must be translated, in percent, before it is written: a reader is better off with the page in one language than with half of it.</summary>
+	public int PageMinimum { get; init; } = 80;
+
+	TranslationFile OpenPage(TranslationSource source, string language, XliffFile xliff, TranslationReviews reviews)
+	{
+		var text = File.ReadAllText(source.Path);
+		return new TranslationFile(source.FileFor(language), source.Name, new MarkdownFormat(text, KeysOf(source, text, xliff), language, reviews), "");
+	}
+
+	/// <summary>The keys of a page's texts. They are the same in all languages, so they are looked for in the XLIFF files of all.</summary>
+	/// <param name="xliff">One that is not saved yet.</param>
+	internal IReadOnlyList<string> KeysOf(TranslationSource source, string text, XliffFile? xliff = null)
+	{
+		var original = OriginalOf(source);
+		var texts = KnownTexts().SelectMany(f => f[original]);
+		if (xliff != null) texts = texts.Concat(xliff.SourcesOf(original));
+		return MarkdownKeys.Assign(new MarkdownPage(text), texts);
+	}
+
+	readonly Lock knownLock = new();
+	readonly SortedDictionary<string, (DateTime Time, long Length, ILookup<string, (string, string)> Texts)> known = new(StringComparer.Ordinal);
+
+	/// <summary>The keys and sources of each XLIFF file by the names of the program files; one is read again when it was written.</summary>
+	List<ILookup<string, (string Key, string Text)>> KnownTexts()
+	{
+		lock (knownLock) {
+			var files = Directory.Exists(XliffFolder) ? new DirectoryInfo(XliffFolder).GetFiles("*" + XliffFile.FileExtension) : [];
+			foreach (var gone in known.Keys.Except(files.Select(f => f.Name), StringComparer.Ordinal).ToList()) known.Remove(gone);
+			foreach (var file in files) {
+				if (known.TryGetValue(file.Name, out var old) && old.Time == file.LastWriteTimeUtc && old.Length == file.Length) continue;
+				try {
+					var xliff = new XliffFile(File.ReadAllText(file.FullName), SourceLanguage, Path.GetFileNameWithoutExtension(file.Name));
+					known[file.Name] = (file.LastWriteTimeUtc, file.Length, xliff.Originals.Where(MarkdownPage.IsPage).SelectMany(o => xliff.SourcesOf(o).Select(s => (o, s))).ToLookup(s => s.o, s => s.s, StringComparer.Ordinal));
+				} catch (FormatException ex) {
+					throw new BrokenFileException(file.FullName, ex);
+				}
+			}
+			return known.Values.Select(k => k.Texts).ToList();
+		}
+	}
+
 	/// <summary>Writes a text, with the byte order mark the file has.</summary>
-	static void Write(string path, string text)
+	internal static void Write(string path, string text)
 	{
 		var mark = false;
 		if (File.Exists(path)) {
@@ -195,8 +240,12 @@ public sealed class TranslationWorkspace
 		return folders.LastOrDefault(f => f.Length > 0 && f[0] != '.' && !CommonFolders.Contains(f)) ?? path;
 	}
 
+	/// <summary>A page by its path, without the way up to its folder.</summary>
+	static string PageNameOf(string relative) => string.Join("/", relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).SkipWhile(p => p == ".."));
+
 	static IEnumerable<string> LanguagesOf(TranslationSource source)
 	{
+		if (MarkdownPage.IsPage(source.Path)) return [];
 		var folder = Path.GetDirectoryName(source.Path)!;
 		if (!Directory.Exists(folder)) return [];
 		return JsonStringsFormat.IsStringsFile(source.Path)
@@ -214,6 +263,7 @@ public sealed class TranslationWorkspace
 	/// <exception cref="FormatException">A file is broken; shown without its texts it would be saved without them.</exception>
 	public static TranslationFile OpenFile(TranslationSource source, string language, string? text = null, TranslationReviews? reviews = null)
 	{
+		if (MarkdownPage.IsPage(source.Path)) throw new FormatException("A Markdown page is translated in an XLIFF file. Set " + XliffFolderProperty + ".");
 		var path = source.FileFor(language);
 		var neutral = File.ReadAllText(source.Path);
 		text ??= ReadIfExists(path);

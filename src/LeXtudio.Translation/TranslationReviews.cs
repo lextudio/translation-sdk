@@ -18,6 +18,8 @@ public sealed record TranslationReview(string Source, string Translation, bool U
 	/// <summary>The translation that was made at the same time in the other file, and what else was noted.</summary>
 	public string Other { get; init; } = "";
 	public string Note { get; init; } = "";
+	/// <summary>The source that the translation was made for, when it has changed since and is known.</summary>
+	public string PreviousSource { get; init; } = "";
 }
 
 /// <summary>

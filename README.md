@@ -7,6 +7,7 @@ each language. The build writes the files that the program reads from them:
 |---|---|
 | `Texts.resx` | `Texts.de.resx` |
 | `string-resources.json` (Visual Studio extensions) | `de/string-resources.json` |
+| `manual/start.md` (Markdown) | `de/manual/start.md` |
 
 The written files need not be in the repository. The program that uses them does not change: it reads `.resx` satellite
 assemblies or `string-resources.json` as before.
@@ -44,6 +45,7 @@ of its own whose source or translations are gone. Files that it did not write st
 | `Termbase` | `<project name>.tbx` | The list of terms, a TBX file; it may be missing |
 | `TranslationRoot` | the project's folder | A folder that has all sources below it |
 | `TranslationOutputPath` | `obj/culture/` | Where the culture files are written |
+| `TranslationPageMinimum` | `80` | How much of a Markdown page must be translated, in percent, before it is written |
 
 ## Referring to another translation project
 
@@ -97,6 +99,48 @@ Error `LXTR003` says that the packages of the project are not restored, and `LXT
 `LXTR005` names a term that a project referred to has too; remove it from the own list.
 
 The generator runs with the `dotnet` of the build and needs .NET 10 or later.
+
+## Markdown pages
+
+A Markdown page is translated by its headings, paragraphs, list items, table rows, the titles of `:::` boxes and the texts of its
+front matter (`title`, `description`, `text`, `tagline`, `details`, `alt`, `linkText`). Everything else is copied from the
+source: code blocks, HTML blocks, comments, link definitions.
+
+- The pages of a language are in a folder of their own: `<TranslationOutputPath>/<language in lower case>/<path below TranslationRoot>`.
+- A text without a translation is written in the source language. A page of which less than `TranslationPageMinimum` is translated
+  is not written at all.
+- A link leads to the page of the same language when that one is written, and else to the source page: `/start` becomes `/de/start`,
+  and `next.md` becomes `../next.md` or stays.
+- Give headings a fixed address, `## Start {#start}`. Then links to it work in every language.
+- A part between `<!-- name: ... -->` and `<!-- /name -->` belongs to another tool. It stays as it is in the written page.
+
+The texts of a page have no names, so each gets a key when it is first seen. A text that is moved or changed keeps its key and so
+its translation. After a change, the translation has to be checked.
+
+## Translating without an editor
+
+These targets need only the .NET SDK, for example in a script or for a translation program:
+
+```bash
+dotnet build App.transproj -t:TranslationStatus
+dotnet build App.transproj -t:TranslationTodo -p:TranslationLanguage=de
+dotnet build App.transproj -t:TranslationApply -p:TranslationLanguage=de -p:TranslationTool="Name of the program"
+```
+
+| Target | What it does |
+|---|---|
+| `TranslationStatus` | Shows how far each language is; with `TranslationLanguage`, also the files that are not done |
+| `TranslationTodo` | Writes the texts to translate or to check into `obj/todo.<language>.json`, each with its terms, the texts around it, a similar text that is translated, and the old text when the source has changed |
+| `TranslationApply` | Writes the `translation` of each entry of that file into the XLIFF file. A translation with a wrong placeholder, or of a text that has changed since, is refused with the warning `LXTR006` |
+| `TranslationImport` | Takes over Markdown pages that were translated by hand and lie where the build would write them. A section that is not built like the source is named and left out |
+
+| Property | Meaning |
+|---|---|
+| `TranslationPerson`, `TranslationTool` | Who or which program made the translations; one of them is needed to write any |
+| `TranslationLettersOnly` | `true` for a repair of letters: the translation stays that of its translator and reviewer |
+| `TranslationFile` | Another file than `obj/todo.<language>.json` |
+| `TranslationOnly` | Only sources with this in their name |
+| `TranslationMaximum` | How many texts `TranslationTodo` writes, 200 by default |
 
 ## The marks in the XLIFF files
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Xml.Linq;
+using LeXtudio.Translation;
 using Xunit;
 
 namespace LeXtudio.Translation.Tests;
@@ -71,6 +72,27 @@ public sealed class SdkTests : IDisposable
 	}
 
 	string Culture(string path) => Path.Combine(folder, "obj", "culture", path);
+
+	[Fact]
+	public void Commands_ListAndWriteTranslations_WithoutAnEditor()
+	{
+		var (code, output) = Run("msbuild", project, "-nologo", "-v:n", "-nodeReuse:false", "-t:TranslationTodo", "-p:TranslationLanguage=de");
+		Assert.True(code == 0, output);
+		var todo = Path.Combine(folder, "obj", "todo.de.json");
+		var list = TranslationTodoList.Parse(File.ReadAllText(todo));
+		Assert.Contains("Close & exit", list.Entries.Select(e => e.Text));
+		File.WriteAllText(todo, (list with { Entries = list.Entries.Where(e => e.Text == "Close & exit").Select(e => e with { Translation = "Schließen & beenden" }).ToList() }).ToText());
+
+		(code, output) = Run("msbuild", project, "-nologo", "-v:n", "-nodeReuse:false", "-t:TranslationApply", "-p:TranslationLanguage=de");
+		Assert.NotEqual(0, code); // nobody said who made it
+		Assert.Contains("TranslationPerson", output);
+		(code, output) = Run("msbuild", project, "-nologo", "-v:n", "-nodeReuse:false", "-t:TranslationApply;TranslationStatus", "-p:TranslationLanguage=de", "-p:TranslationPerson=Änne Muster");
+		Assert.True(code == 0, output);
+		Assert.Contains("de: 1 translations written, 0 refused", output);
+		var xliff = File.ReadAllText(Path.Combine(folder, "xliff", "de.xlf"));
+		Assert.Contains("Schließen &amp; beenden", xliff);
+		Assert.Contains("its:person=\"Änne Muster\"", xliff);
+	}
 
 	[Fact]
 	public void Build_WritesTheCultureFiles_AgainOnlyWhenSomethingChanged()

@@ -46,7 +46,7 @@ public sealed class XliffFile
 {
 	public const string FileExtension = ".xlf";
 	static readonly XNamespace Xlf = "urn:oasis:names:tc:xliff:document:2.0", Its = "http://www.w3.org/2005/11/its", Lx = "urn:lextudio:translation:1";
-	const string Unconfirmed = "lx:unconfirmed", SourceChanged = "lx:source-changed", PartlyReviewed = "lx:partly-reviewed", ConflictNote = "lx:conflict";
+	const string Unconfirmed = "lx:unconfirmed", SourceChanged = "lx:source-changed", PartlyReviewed = "lx:partly-reviewed", ConflictNote = "lx:conflict", PreviousSourceNote = "lx:previous-source";
 
 	readonly XDocument document;
 	/// <summary>Whether it differs from the text it was read from.</summary>
@@ -88,6 +88,10 @@ public sealed class XliffFile
 			if (TargetOf(unit) is { Length: > 0 } text) texts.TryAdd((string?)unit.Attribute("name") ?? "", text);
 		return texts;
 	}
+
+	/// <summary>The names and the source texts that the file has of a program file.</summary>
+	public IEnumerable<(string Name, string Source)> SourcesOf(string original)
+		=> FileOf(original)?.Descendants(Xlf + "unit").Select(u => ((string?)u.Attribute("name") ?? "", u.Element(Xlf + "segment")?.Element(Xlf + "source") is { } source ? TextOf(source) : "")) ?? [];
 
 	/// <summary>Removes the texts of all program files but these, with their translations. Nothing calls it by itself: a file may only be missing on this computer.</summary>
 	public void Keep(IReadOnlyCollection<string> originals)
@@ -186,11 +190,17 @@ public sealed class XliffFile
 		var source = unit.Element(Xlf + "segment")?.Element(Xlf + "source");
 		if (source == null) throw new FormatException("The unit " + (string?)unit.Attribute("name") + " has no source.");
 		if (Same(TextOf(source), entry.MsgId)) return;
+		var previousSource = TextOf(source);
 		source.ReplaceNodes(Content(entry.MsgId));
 		IsDirty = true;
-		if (translatedAgain) return;
+		if (translatedAgain) {
+			SetNote(unit, PreviousSourceNote, null);
+			return;
+		}
 		changes.Changed++;
 		if (entry.MsgStr.Length == 0) return;
+		// The translation is still that of the first one when the source changes again.
+		if (PreviousSourceOf(unit).Length == 0) SetNote(unit, PreviousSourceNote, previousSource, "source");
 		SetState(unit, "initial", SourceChanged);
 		changes.ToCheck++;
 	}
@@ -264,6 +274,7 @@ public sealed class XliffFile
 					IsDirty = true;
 				}
 				SetState(unit, "initial", null);
+				SetNote(unit, PreviousSourceNote, null);
 			} else if (review != null) {
 				SetOrigin(unit, review.Origin);
 				SetReview(unit, review.Level, review.Reviewer);
@@ -273,6 +284,7 @@ public sealed class XliffFile
 					SetState(unit, "initial", sourceChanged ? SourceChanged : Unconfirmed);
 				} else {
 					SetNote(unit, ConflictNote, null);
+					SetNote(unit, PreviousSourceNote, null);
 					// Somebody else's "final" says more than this file knows.
 					if (review.Level != ReviewLevel.Done || StateOf(unit) != "final" || !Same(old, entry.MsgStr))
 						SetState(unit, review.Level == ReviewLevel.Done ? "reviewed" : "translated", review.Level == ReviewLevel.Partly ? PartlyReviewed : null);
@@ -297,13 +309,17 @@ public sealed class XliffFile
 			state == "initial", accepted) {
 			Origin = new TranslationOrigin((string?)unit.Attribute(Its + "person") ?? "", (string?)unit.Attribute(Its + "tool") ?? ""),
 			Level = level, Reviewer = (string?)unit.Attribute(Its + "revPerson") ?? "",
-			Other = NotesOf(unit, true), Note = NotesOf(unit, false)
+			Other = NotesOf(unit, true), Note = NotesOf(unit, false), PreviousSource = PreviousSourceOf(unit)
 		};
 	}
 
 	/// <summary>The notes of a unit, or the translation that lost against the program file's.</summary>
 	static string NotesOf(XElement unit, bool conflict)
-		=> string.Join("\n", unit.Element(Xlf + "notes")?.Elements(Xlf + "note").Where(n => (string?)n.Attribute("category") == ConflictNote == conflict).Select(TextOf) ?? []);
+		=> string.Join("\n", unit.Element(Xlf + "notes")?.Elements(Xlf + "note").Where(n => (string?)n.Attribute("category") != PreviousSourceNote && (string?)n.Attribute("category") == ConflictNote == conflict).Select(TextOf) ?? []);
+
+	/// <summary>The source that the translation was made for, when it has changed since.</summary>
+	static string PreviousSourceOf(XElement unit)
+		=> unit.Element(Xlf + "notes")?.Elements(Xlf + "note").FirstOrDefault(n => (string?)n.Attribute("category") == PreviousSourceNote) is { } note ? TextOf(note) : "";
 
 	/// <summary>Records who made and checked a translation, when that is not known here yet. For the first file of a project.</summary>
 	public bool SetFirstOrigin(string original, string name, TranslationOrigin origin, ReviewLevel level, string reviewer = "")
@@ -340,7 +356,7 @@ public sealed class XliffFile
 		IsDirty = true;
 	}
 
-	void SetNote(XElement unit, string category, string? text)
+	void SetNote(XElement unit, string category, string? text, string appliesTo = "target")
 	{
 		var notes = unit.Element(Xlf + "notes");
 		var note = notes?.Elements(Xlf + "note").FirstOrDefault(n => (string?)n.Attribute("category") == category);
@@ -353,7 +369,7 @@ public sealed class XliffFile
 			note.ReplaceNodes(Content(text));
 		} else {
 			if (notes == null) unit.Element(Xlf + "segment")!.AddBeforeSelf(notes = new XElement(Xlf + "notes"));
-			notes.Add(new XElement(Xlf + "note", new XAttribute("category", category), new XAttribute("appliesTo", "target"), Content(text)));
+			notes.Add(new XElement(Xlf + "note", new XAttribute("category", category), new XAttribute("appliesTo", appliesTo), Content(text)));
 		}
 		IsDirty = true;
 	}

@@ -67,6 +67,7 @@
       <_TranslationArgument Include="languages=$(Languages.Replace(';', '%3B'))" />
       <_TranslationArgument Include="termbase=$(Termbase)" />
       <_TranslationArgument Include="xliffFolder=$(XliffFolder)" />
+      <_TranslationArgument Include="pageMinimum=$(TranslationPageMinimum)" />
       <_TranslationArgument Include="@(_TranslationReference->'reference=%(FullPath)|%(Languages)')" />
       <_TranslationArgument Include="@(TranslationSource->'source=%(FullPath)')" />
     </ItemGroup>
@@ -84,6 +85,39 @@
     <Touch Files="$(_TranslationStamp)" AlwaysCreate="true" />
   </Target>
 
+  <!-- The work on the translations without an editor, such as dotnet build App.transproj -t:TranslationTodo -p:TranslationLanguage=de. See README.md. -->
+  <PropertyGroup>
+    <TranslationMaximum Condition="'$(TranslationMaximum)' == ''">200</TranslationMaximum>
+    <_TranslationCommandFile>$(TranslationFile)</_TranslationCommandFile>
+    <_TranslationCommandFile Condition="'$(TranslationFile)' == ''">$(TranslationIntermediatePath)todo.$(TranslationLanguage).json</_TranslationCommandFile>
+    <_TranslationCommandFile>$([System.IO.Path]::GetFullPath('$(_TranslationCommandFile)', '$(MSBuildProjectDirectory)'))</_TranslationCommandFile>
+    <_TranslationCommandArguments>$(TranslationIntermediatePath)$(MSBuildProjectName).command.txt</_TranslationCommandArguments>
+  </PropertyGroup>
+  <Target Name="_SetTranslationTodo"><PropertyGroup><_TranslationCommand>todo</_TranslationCommand></PropertyGroup></Target>
+  <Target Name="_SetTranslationApply"><PropertyGroup><_TranslationCommand>apply</_TranslationCommand></PropertyGroup></Target>
+  <Target Name="_SetTranslationImport"><PropertyGroup><_TranslationCommand>import</_TranslationCommand></PropertyGroup></Target>
+  <Target Name="_SetTranslationStatus"><PropertyGroup><_TranslationCommand>status</_TranslationCommand></PropertyGroup></Target>
+  <Target Name="TranslationTodo" DependsOnTargets="_SetTranslationTodo;_RunTranslationCommand" />
+  <Target Name="TranslationApply" DependsOnTargets="_SetTranslationApply;_RunTranslationCommand" />
+  <Target Name="TranslationImport" DependsOnTargets="_SetTranslationImport;_RunTranslationCommand" />
+  <Target Name="TranslationStatus" DependsOnTargets="_SetTranslationStatus;_RunTranslationCommand" />
+  <Target Name="_RunTranslationCommand" DependsOnTargets="_BuildTranslationTool;_WriteTranslationArguments">
+    <Error Condition="'$(TranslationLanguage)' == '' and ('$(_TranslationCommand)' == 'todo' or '$(_TranslationCommand)' == 'import' or '$(_TranslationCommand)$(TranslationFile)' == 'apply')"
+           Text="Set the language with -p:TranslationLanguage=." />
+    <ItemGroup>
+      <_TranslationCommandArgument Include="command=$(_TranslationCommand)" />
+      <_TranslationCommandArgument Include="language=$(TranslationLanguage)" />
+      <_TranslationCommandArgument Include="file=$(_TranslationCommandFile)" />
+      <_TranslationCommandArgument Include="only=$(TranslationOnly)" />
+      <_TranslationCommandArgument Include="maximum=$(TranslationMaximum)" />
+      <_TranslationCommandArgument Include="person=$(TranslationPerson)" />
+      <_TranslationCommandArgument Include="tool=$(TranslationTool)" />
+      <_TranslationCommandArgument Include="lettersOnly=$(TranslationLettersOnly)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_TranslationCommandArguments)" Lines="@(_TranslationCommandArgument)" Overwrite="true" />
+    <Exec Command="&quot;$(_TranslationDotNet)&quot; &quot;$(TranslationBuildTool)&quot; &quot;$(_TranslationArguments)&quot; &quot;$(_TranslationCommandArguments)&quot;" StandardOutputImportance="High" />
+  </Target>
+
   <!-- Returns the culture files. -->
   <Target Name="Build" DependsOnTargets="GenerateCultureFiles" Returns="@(TranslationCultureFile)">
     <ReadLinesFromFile File="$(_TranslationList)">
@@ -94,7 +128,7 @@
     <ReadLinesFromFile File="$(_TranslationList)">
       <Output TaskParameter="Lines" ItemName="_TranslationFileToDelete" />
     </ReadLinesFromFile>
-    <Delete Files="@(_TranslationFileToDelete);$(_TranslationList);$(_TranslationStamp);$(_TranslationArguments)" />
+    <Delete Files="@(_TranslationFileToDelete);$(_TranslationList);$(_TranslationStamp);$(_TranslationArguments);$(_TranslationCommandArguments)" />
   </Target>
   <Target Name="Rebuild" DependsOnTargets="Clean;Build" />
 

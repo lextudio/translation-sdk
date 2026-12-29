@@ -73,7 +73,7 @@ public abstract class ResourceFormat : ITranslationFormat
 	public string ContextHeader => "Name";
 	public bool ComparesEntries => true;
 	public TranslationReviews? Reviews { get; }
-	public IReadOnlyList<TranslationProblem> Check(PoEntry entry) => TranslationChecker.Check(entry.MsgId, entry.MsgStr);
+	public virtual IReadOnlyList<TranslationProblem> Check(PoEntry entry) => TranslationChecker.Check(entry.MsgId, entry.MsgStr);
 
 	/// <summary>The culture of a <c>.resx</c> or JSON file, or null when its path names none.</summary>
 	public static string? CultureOf(string path) => ResxFormat.CultureOf(path) ?? JsonStringsFormat.CultureOf(path);
