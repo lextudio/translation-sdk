@@ -90,7 +90,8 @@ program would compile both, and its build stops with `MSB3577`, two output files
 
 A text without a translation is left out of the culture file, so the program shows the neutral text. A broken file stops the
 build with error `LXTR001`, which names the file and the line. A `<file original="...">` in an XLIFF file whose source the
-project does not have gives the warning `LXTR002`; the path starts at the folder of the XLIFF file.
+project does not have gives the warning `LXTR002`; the path starts at the folder of the XLIFF file. Its translations stay in the file, because the
+source may only be missing in this checkout. To drop them, remove the `<file>` element.
 
 Error `LXTR003` says that the packages of the project are not restored, and `LXTR004` that a project to pack has no list of terms.
 `LXTR005` names a term that a project referred to has too; remove it from the own list.

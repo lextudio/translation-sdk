@@ -349,6 +349,53 @@ public class XliffFileTests : IDisposable
 		Assert.Equal(text, File.ReadAllText(Xliff));
 	}
 
+	[Theory]
+	[InlineData(true)] // named in the project
+	[InlineData(false)] // found by a pattern, which does not find it any more
+	public void ASourceThatIsMissing_KeepsItsTranslations(bool named)
+	{
+		Directory.CreateDirectory(Path.Combine(folder, "part"));
+		var part = Path.Combine(folder, "part", "Part.resx");
+		Write(Neutral, ("A", "Open"), ("B", "Close"));
+		Write(German, ("A", "Öffnen"), ("B", "Schließen"));
+		Write(part, ("C", "Part"), ("D", "Whole"));
+		Write(Path.Combine(folder, "part", "Part.de.resx"), ("C", "Teil"), ("D", "Ganzes"));
+		TranslationWorkspace With(params string[] sources) => new(Path.Combine(folder, "P.transproj"), sources, "de", null, null, "xliff") { BuildsCultureFiles = false };
+		var errors = new System.Collections.Generic.List<TranslationWorkspace.ReadError>();
+		With("Texts.resx", "part/Part.resx").Synchronize("de", null, false, errors);
+		Assert.Empty(errors);
+		var before = File.ReadAllLines(Xliff);
+
+		Directory.Delete(Path.Combine(folder, "part"), true);
+		var workspace = named ? With("Texts.resx", "part/Part.resx") : With("Texts.resx");
+		workspace.Synchronize("de", null, true, errors);
+		Assert.Equal(named ? "Part" : "../part/Part.resx", Assert.Single(errors).Name);
+		Assert.Equal(before, File.ReadAllLines(Xliff));
+		errors.Clear();
+		workspace.Open("de", null, errors);
+		Assert.Single(errors);
+
+		// What an editor does: one entry is reviewed and the XLIFF file is saved.
+		var xliff = workspace.OpenXliff("de")!;
+		Assert.False(xliff.IsDirty);
+		var source = workspace.Sources.Single(s => s.Name == "Texts");
+		var file = workspace.OpenFile(source, "de", xliff);
+		var model = new TranslatorModel { UserName = "Anna" };
+		model.Load([file]);
+		model.AllRows.Single(r => r.Context == "A").MarkReviewed();
+		xliff.Take(file, workspace.OriginalOf(source), null);
+		File.WriteAllText(Xliff, xliff.ToText());
+		var after = File.ReadAllLines(Xliff);
+		Assert.Equal(before.Length, after.Length);
+		var changed = Enumerable.Range(0, before.Length).Where(i => before[i] != after[i]).ToList();
+		Assert.InRange(changed.Count, 1, 2);
+		Assert.All(changed, i => Assert.Matches("name=\"A\"|<segment", after[i]));
+
+		// To drop them is a decision.
+		xliff.Keep([workspace.OriginalOf(source)]);
+		Assert.Equal(new[] { "../Texts.resx" }, xliff.Originals);
+	}
+
 	[Fact]
 	public void WhatOtherToolsWrote_Stays()
 	{

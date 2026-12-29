@@ -89,7 +89,7 @@ public sealed class XliffFile
 		return texts;
 	}
 
-	/// <summary>Removes the texts of all program files but these.</summary>
+	/// <summary>Removes the texts of all program files but these, with their translations. Nothing calls it by itself: a file may only be missing on this computer.</summary>
 	public void Keep(IReadOnlyCollection<string> originals)
 	{
 		foreach (var file in document.Root!.Elements(Xlf + "file").Where(f => !originals.Contains((string?)f.Attribute("original") ?? "")).ToList()) {

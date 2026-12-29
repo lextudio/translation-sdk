@@ -98,16 +98,23 @@ public sealed class TranslationWorkspace
 	/// <summary>How an <see cref="XliffFile"/> names a neutral file.</summary>
 	public string OriginalOf(TranslationSource source) => Path.GetRelativePath(XliffFolder!, source.Path).Replace('\\', '/');
 
-	/// <summary>The XLIFF file of a language; null when the project keeps none.</summary>
+	/// <summary>The XLIFF file of a language; null when the project keeps none. It has all that is in the file, also the <see cref="TextsWithoutSource"/>.</summary>
 	/// <param name="text">Its text when it is not the one on disk.</param>
 	/// <exception cref="FormatException">It is no XLIFF 2 file.</exception>
 	public XliffFile? OpenXliff(string language, string? text = null)
 	{
 		if (XliffPathFor(language) is not { } path) return null;
-		var xliff = new XliffFile(text ?? ReadIfExists(path), SourceLanguage, language) { TermbaseReference = Path.GetRelativePath(XliffFolder!, TermbasePath).Replace('\\', '/') };
-		xliff.Keep(Sources.Select(OriginalOf).ToHashSet(StringComparer.Ordinal));
-		return xliff;
+		return new XliffFile(text ?? ReadIfExists(path), SourceLanguage, language) { TermbaseReference = Path.GetRelativePath(XliffFolder!, TermbasePath).Replace('\\', '/') };
 	}
+
+	/// <summary>
+	/// The neutral files that an <see cref="XliffFile"/> has texts of and the project does not have, by the names in that file. One may
+	/// only be missing here, as in a partial checkout, so the translations stay until <see cref="XliffFile.Keep"/> is called.
+	/// </summary>
+	public IReadOnlyList<string> TextsWithoutSource(XliffFile xliff) => xliff.Originals.Except(Sources.Select(OriginalOf), StringComparer.Ordinal).ToList();
+
+	/// <summary>A warning for each of the <see cref="TextsWithoutSource"/>.</summary>
+	public IReadOnlyList<ReadError> WarningsFor(XliffFile xliff) => TextsWithoutSource(xliff).Select(original => new ReadError(original, "The project does not have this source. Its translations stay in the XLIFF file.")).ToList();
 
 	/// <summary>The file of one source in a language, together with what the XLIFF file has of it.</summary>
 	/// <param name="text">The culture file's text when it is not the one on disk; without meaning when the build writes it.</param>
@@ -126,7 +133,7 @@ public sealed class TranslationWorkspace
 
 	/// <summary>
 	/// Brings the XLIFF file of a language and the files the program reads together, and writes those that change. A file that
-	/// cannot be read is left alone and named in <paramref name="errors"/>.
+	/// cannot be read is left alone and named in <paramref name="errors"/>, and so is one that only the XLIFF file knows.
 	/// </summary>
 	/// <param name="writesProgramFiles">Whether translations that were changed in the XLIFF file are written into the program files.</param>
 	/// <param name="origin">Who made the translations that the XLIFF file has not seen.</param>
@@ -137,6 +144,7 @@ public sealed class TranslationWorkspace
 		var changes = new XliffChanges();
 		var written = new List<string>();
 		if (OpenXliff(language) is not { } xliff) return (changes, written);
+		foreach (var warning in WarningsFor(xliff)) errors.Add(warning);
 		var glossary = termbase?.GlossaryFor(language);
 		foreach (var source in Sources) {
 			TranslationFile file;
@@ -237,6 +245,7 @@ public sealed class TranslationWorkspace
 		XliffFile? xliff = null;
 		try { xliff = OpenXliff(language); }
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { errors.Add(new ReadError(Path.GetFileName(XliffPathFor(language)!), ex.Message)); }
+		if (xliff != null) foreach (var warning in WarningsFor(xliff)) errors.Add(warning);
 		foreach (var source in Sources) {
 			try { files.Add(OpenFile(source, language, xliff)); }
 			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { errors.Add(new ReadError(source.Name, ex.Message)); }

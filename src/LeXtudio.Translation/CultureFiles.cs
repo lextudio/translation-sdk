@@ -58,7 +58,7 @@ public static class CultureFiles
 			var path = workspace.XliffPathFor(language) ?? throw new FormatException("The project has no " + TranslationWorkspace.XliffFolderProperty + ".");
 			if (!File.Exists(path)) return (files, written, unknown);
 			var xliff = In(path, () => new XliffFile(File.ReadAllText(path), workspace.SourceLanguage, language));
-			unknown.AddRange(xliff.Originals.Except(workspace.Sources.Select(workspace.OriginalOf)).Select(original => (path, original)));
+			unknown.AddRange(workspace.TextsWithoutSource(xliff).Select(original => (path, original)));
 			foreach (var source in workspace.Sources) {
 				if (In(path, () => xliff.TranslationsOf(workspace.OriginalOf(source))) is not { Count: > 0 } translations) continue;
 				if (In(source.Path, () => TextOf(source, language, translations)) is not { } text) continue;

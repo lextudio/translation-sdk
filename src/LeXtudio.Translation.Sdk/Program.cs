@@ -19,7 +19,7 @@ try {
 	var (files, written, unknown) = CultureFiles.Write(workspace, Path.GetFullPath(Value("root")), Path.GetFullPath(Value("output")),
 		File.Exists(Value("list")) ? File.ReadAllLines(Value("list")) : []);
 	File.WriteAllLines(Value("list"), files);
-	foreach (var (xliff, original) in unknown) Console.WriteLine($"{xliff}: warning LXTR002: The project has no source {original}. Its path starts at the folder of this file.");
+	foreach (var (xliff, original) in unknown) Console.WriteLine($"{xliff}: warning LXTR002: The project has no source {original}. Its translations stay in this file. Its path starts at the folder of this file.");
 	Console.WriteLine($"{Path.GetFileName(workspace.ProjectFile)}: {files.Count} culture files, {written} written");
 	return 0;
 } catch (Exception ex) when (Errors(ex).All(e => e is IOException or UnauthorizedAccessException or FormatException)) {
