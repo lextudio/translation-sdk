@@ -57,7 +57,7 @@ public static class TranslationChecker
 		var expected = Placeholders(source);
 		var actual = Placeholders(translation);
 		// Only a source that is formatted: a brace may be ordinary text anywhere else.
-		if (expected.Any(p => p[0] == '{') && !HasMatchingBraces(translation))
+		if (expected.Any(p => p[0] == '{') && OtherBraces(source) != OtherBraces(translation))
 			problems.Add(new TranslationProblem(TranslationProblemKind.BrokenPlaceholder));
 		// A reference to another string resource stands for itself: no caller has to supply it.
 		Report(TranslationProblemKind.UnknownPlaceholder, actual.Except(expected).Where(p => !p.StartsWith("${res:", StringComparison.Ordinal)));
@@ -94,8 +94,13 @@ public static class TranslationChecker
 			.Distinct(StringComparer.Ordinal).ToList();
 	}
 
-	static bool HasMatchingBraces(string text)
-		=> Numbered.Replace(Named.Replace(WithoutEscapes(text), ""), "").IndexOfAny(new[] { '{', '}' }) < 0;
+	/// <summary>How many braces belong to no placeholder. A format string has none; a text that shows code has as many as its translation,
+	/// as in <c>{Binding Name, StringFormat='Hello, {0}!'}</c>.</summary>
+	static (int Open, int Close) OtherBraces(string text)
+	{
+		var rest = Numbered.Replace(Named.Replace(WithoutEscapes(text), ""), "");
+		return (rest.Count(c => c == '{'), rest.Count(c => c == '}'));
+	}
 
 	// "{{" and "}}" are literal braces for string.Format.
 	static string WithoutEscapes(string text) => text.Replace("{{", "").Replace("}}", "");
